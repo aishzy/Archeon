@@ -5,7 +5,11 @@ export interface Page {
   title: string;
   content: string;
   links: string[];
+  folder?: string;
+  tags?: string[];
   position?: { x: number; y: number };
+  mobilePosition?: { x: number; y: number };
+  graphPosition?: { x: number; y: number };
   order: number;
   createdAt: number;
   updatedAt: number;

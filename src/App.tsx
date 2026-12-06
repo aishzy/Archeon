@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -14,7 +13,6 @@ import {
   Link2,
   LoaderCircle,
   Menu,
-  Move,
   MoreHorizontal,
   Moon,
   PanelLeftClose,
@@ -25,21 +23,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  Handle,
-  MiniMap,
-  Panel,
-  Position,
-  ReactFlow,
-  useEdgesState,
-  useNodesState,
-  type Edge,
-  type Node,
-  type NodeProps,
-} from "@xyflow/react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import Document from "@tiptap/extension-document";
 import Heading from "@tiptap/extension-heading";
@@ -49,6 +32,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
 import Text from "@tiptap/extension-text";
 import { database, starterPages, type Page } from "./database";
+import KnowledgeGraph from "./KnowledgeGraph";
 
 type Theme = "light" | "dark";
 
@@ -78,199 +62,6 @@ function greetingForTime(hour: number) {
 function countOpenTasks(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
   return document.querySelectorAll('ul[data-type="taskList"] li[data-checked="false"]').length;
-}
-
-type PageGraphData = {
-  pageId: string;
-  title: string;
-  isHome: boolean;
-  linkCount: number;
-  onOpenPage: (id: string) => void;
-};
-
-type PageGraphNode = Node<PageGraphData, "page">;
-
-function PageGraphNodeView({ data, selected }: NodeProps<PageGraphNode>) {
-  const Icon = data.isHome ? Home : FileText;
-  return (
-    <div
-      className={`page-flow-node ${data.isHome ? "page-flow-node-home" : ""} ${selected ? "page-flow-node-selected" : ""}`}
-      role="button"
-      tabIndex={0}
-      aria-label={`Open ${data.title}`}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          data.onOpenPage(data.pageId);
-        }
-      }}
-    >
-      <Handle type="target" position={Position.Left} id="target-left" isConnectable={false} />
-      <Handle type="target" position={Position.Right} id="target-right" isConnectable={false} />
-      <span className="page-flow-icon"><Icon size={16} strokeWidth={1.8} /></span>
-      <span className="page-flow-copy">
-        <span className="page-flow-eyebrow">{data.isHome ? "START HERE" : "PAGE"}</span>
-        <span className="page-flow-title">{data.title}</span>
-      </span>
-      <span className="page-flow-links" aria-label={`${data.linkCount} linked pages`}>
-        <Link2 size={12} />
-        {data.linkCount}
-      </span>
-      <Handle type="source" position={Position.Left} id="source-left" isConnectable={false} />
-      <Handle type="source" position={Position.Right} id="source-right" isConnectable={false} />
-    </div>
-  );
-}
-
-const pageNodeTypes = { page: PageGraphNodeView };
-
-function GraphView({
-  pages,
-  onOpenPage,
-  onPositionChange,
-  theme,
-}: {
-  pages: Page[];
-  onOpenPage: (id: string) => void;
-  onPositionChange: (id: string, position: { x: number; y: number }) => void;
-  theme: Theme;
-}) {
-  const initialNodes = useMemo(() => {
-    const centerX = 390;
-    const centerY = 255;
-    const nodeWidth = 232;
-    const nodeHeight = 78;
-    const radius = Math.max(150, Math.min(300, pages.length * 42));
-    const neighbors = new Map(pages.map((page) => [page.id, new Set<string>()]));
-
-    pages.forEach((page) => {
-      page.links.forEach((id) => {
-        if (!neighbors.has(id) || id === page.id) return;
-        neighbors.get(page.id)?.add(id);
-        neighbors.get(id)?.add(page.id);
-      });
-    });
-
-    return pages.map((page, index): PageGraphNode => {
-      const angle = -Math.PI / 2 + (2 * Math.PI * index) / Math.max(pages.length, 1);
-      const position = page.position ?? (pages.length === 1
-        ? { x: centerX - nodeWidth / 2, y: centerY - nodeHeight / 2 }
-        : {
-            x: centerX + radius * Math.cos(angle) - nodeWidth / 2,
-            y: centerY + radius * Math.sin(angle) - nodeHeight / 2,
-          });
-      return {
-        id: page.id,
-        type: "page",
-        position,
-        data: {
-          pageId: page.id,
-          title: page.title || "Untitled",
-          isHome: page.id === "home",
-          linkCount: neighbors.get(page.id)?.size ?? 0,
-          onOpenPage,
-        },
-      };
-    });
-  }, [onOpenPage, pages]);
-
-  const initialEdges = useMemo(() => {
-    const pageIds = new Set(pages.map((page) => page.id));
-    const links = new Map<string, { source: string; target: string }>();
-    pages.forEach((page) => {
-      page.links.forEach((id) => {
-        if (!pageIds.has(id) || id === page.id) return;
-        const key = [page.id, id].sort().join(":");
-        if (!links.has(key)) links.set(key, { source: page.id, target: id });
-      });
-    });
-
-    return [...links].map(([id, link]): Edge => ({
-      id,
-      ...link,
-      sourceHandle: "source-right",
-      targetHandle: "target-left",
-      type: "smoothstep",
-      style: { stroke: "var(--graph-edge)", strokeWidth: 1.6 },
-      interactionWidth: 18,
-    }));
-  }, [pages]);
-
-  const [nodes, , onNodesChange] = useNodesState<PageGraphNode>(initialNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
-  const handleNodeClick = useCallback((_: ReactMouseEvent, node: PageGraphNode) => {
-    onOpenPage(node.id);
-  }, [onOpenPage]);
-
-  return (
-    <main className="graph-area">
-      <header className="graph-heading">
-        <div>
-          <div className="eyebrow">YOUR WORKSPACE</div>
-          <h1>Graph view</h1>
-          <p>Drag pages to arrange your map. Select a page to open it.</p>
-        </div>
-        <div className="graph-count">
-          <span className="graph-count-dot" />
-          <span>{pages.length} {pages.length === 1 ? "page" : "pages"}</span>
-          <span className="graph-count-divider" />
-          <span>{edges.length} {edges.length === 1 ? "link" : "links"}</span>
-        </div>
-      </header>
-      {pages.length === 0 ? (
-        <div className="graph-empty">
-          <div className="empty-icon"><GitFork size={21} /></div>
-          <h2>Your map starts here</h2>
-          <p>Create a page and link it to another to see your ideas take shape.</p>
-        </div>
-      ) : (
-        <section className="graph-canvas" aria-label="Interactive page graph">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={pageNodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onNodeClick={handleNodeClick}
-            onNodeDragStop={(_, node) => onPositionChange(node.id, node.position)}
-            fitView
-            fitViewOptions={{ padding: 0.22, maxZoom: 1.15 }}
-            minZoom={0.25}
-            maxZoom={2}
-            nodesConnectable={false}
-            panOnDrag
-            zoomOnScroll
-            zoomOnPinch
-            aria-label="Interactive graph of linked pages"
-          >
-            <Background
-              variant={BackgroundVariant.Dots}
-              gap={22}
-              size={1}
-              color={theme === "dark" ? "#1b3961" : "#d9e5f7"}
-            />
-            <Controls position="bottom-left" showInteractive />
-            <MiniMap
-              className="graph-minimap"
-              position="bottom-right"
-              pannable
-              zoomable
-              nodeColor={(node) => theme === "dark"
-                ? node.id === "home" ? "#38cfff" : "#287bff"
-                : node.id === "home" ? "#155dff" : "#91baff"}
-              maskColor={theme === "dark" ? "rgba(2, 6, 12, 0.58)" : "rgba(21, 93, 255, 0.08)"}
-            />
-            <Panel position="top-right" className="graph-canvas-hint">
-              <Move size={13} />
-              <span>Drag to arrange</span>
-              <span className="graph-hint-dot" />
-              <span>Click to open</span>
-            </Panel>
-          </ReactFlow>
-        </section>
-      )}
-    </main>
-  );
 }
 
 function App() {
@@ -512,17 +303,35 @@ function App() {
     }
   };
 
-  const saveGraphPosition = useCallback(async (id: string, position: { x: number; y: number }) => {
+  const saveGraphPosition = useCallback(async (id: string, graphPosition: { x: number; y: number }) => {
     try {
-      await database.pages.update(id, { position });
-      setPages((current) =>
-        current.map((page) => page.id === id ? { ...page, position } : page),
-      );
+      await database.pages.update(id, { graphPosition });
+      setPages((current) => current.map((page) => page.id === id ? { ...page, graphPosition } : page));
       setError(null);
     } catch (reason) {
-      setError(reason instanceof Error ? `Couldn't save this page's graph position: ${reason.message}` : "Couldn't save this page's graph position.");
+      setError(reason instanceof Error
+        ? `Couldn't save this page's graph position: ${reason.message}`
+        : "Couldn't save this page's graph position.");
     }
   }, []);
+
+  const savePageOrganization = async (page: Page, folderValue: string, tagsValue: string) => {
+    const folder = folderValue.trim();
+    const tags = [...new Set(tagsValue.split(",").map((tag) => tag.trim()).filter(Boolean))];
+    try {
+      await database.pages.update(page.id, {
+        folder: folder || undefined,
+        tags: tags.length ? tags : undefined,
+      });
+      setPages((current) => current.map((item) => item.id === page.id
+        ? { ...item, folder: folder || undefined, tags: tags.length ? tags : undefined }
+        : item));
+      setPageMenuOpen(false);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't save page organization: ${reason.message}` : "Couldn't save page organization.");
+    }
+  };
 
   const navigateHome = () => {
     setGraphOpen(false);
@@ -730,7 +539,7 @@ function App() {
         )}
 
         {graphOpen ? (
-          <GraphView pages={pages} onOpenPage={openPage} onPositionChange={saveGraphPosition} theme={theme} />
+          <KnowledgeGraph pages={pages} onOpenPage={openPage} onPositionChange={saveGraphPosition} activeId={activeId} />
         ) : !activePage ? (
           <main className="no-page-state">
             <div className="empty-icon"><FileText size={21} /></div>
@@ -800,7 +609,29 @@ function App() {
                       <MoreHorizontal size={18} />
                     </button>
                     {pageMenuOpen && (
-                      <div className="popover page-popover">
+                      <div className="popover page-popover page-organization-popover">
+                        <form
+                          className="page-organization-form"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const values = new FormData(event.currentTarget);
+                            void savePageOrganization(
+                              activePage,
+                              String(values.get("folder") ?? ""),
+                              String(values.get("tags") ?? ""),
+                            );
+                          }}
+                        >
+                          <label>
+                            <span>Folder</span>
+                            <input name="folder" defaultValue={activePage.folder ?? ""} placeholder="Unfiled" />
+                          </label>
+                          <label>
+                            <span>Tags</span>
+                            <input name="tags" defaultValue={activePage.tags?.join(", ") ?? ""} placeholder="comma, separated" />
+                          </label>
+                          <button type="submit" className="organization-save">Save organization</button>
+                        </form>
                         <button type="button" className="popover-danger" onClick={() => void deletePage(activePage)}><Trash2 size={14} /> Delete page</button>
                       </div>
                     )}

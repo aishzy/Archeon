@@ -5,9 +5,12 @@ edit pages, add checklists, link notes together, and explore those connections
 in Graph View. Your workspace stays in this browser; no account or cloud
 service is needed.
 
-Graph View is an interactive React Flow canvas: drag nodes to arrange your map,
-pan and zoom, use Fit View or the minimap, and select a page node to open it.
-Node positions are saved locally with your pages.
+Graph View uses a Canvas renderer with D3-force for a live, force-directed
+layout. Drag points to arrange the map, drag the background to pan, scroll or
+pinch to zoom, and select a point to open its page. Filter by folder or tag,
+control the optional node reveal, or reset the view. Folder and comma-separated
+tags are editable from each page's options. Dragged point positions are saved
+with their pages.
 Use the theme button in the top bar to switch between a bright writing canvas
 with a midnight sidebar and a near-black dark mode. Both use electric-blue and
 cyan highlights inspired by luminous flowing lines; the choice is remembered

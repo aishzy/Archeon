@@ -8,6 +8,10 @@ service is needed.
 Graph View is an interactive React Flow canvas: drag nodes to arrange your map,
 pan and zoom, use Fit View or the minimap, and select a page node to open it.
 Node positions are saved locally with your pages.
+Use the theme button in the top bar to switch between a bright writing canvas
+with a midnight sidebar and a near-black dark mode. Both use electric-blue and
+cyan highlights inspired by luminous flowing lines; the choice is remembered
+in this browser.
 
 ## Requirements
 

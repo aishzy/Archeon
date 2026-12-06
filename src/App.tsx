@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import {
   ArrowDown,
@@ -16,10 +16,12 @@ import {
   Menu,
   Move,
   MoreHorizontal,
+  Moon,
   PanelLeftClose,
   Plus,
   Search,
   Sparkles,
+  Sun,
   Trash2,
   X,
 } from "lucide-react";
@@ -47,6 +49,14 @@ import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
 import Text from "@tiptap/extension-text";
 import { database, starterPages, type Page } from "./database";
+
+type Theme = "light" | "dark";
+
+function getPreferredTheme(): Theme {
+  const savedTheme = window.localStorage.getItem("archeon-theme");
+  if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 function extractPageLinks(html: string): string[] {
   const document = new DOMParser().parseFromString(html, "text/html");
@@ -118,10 +128,12 @@ function GraphView({
   pages,
   onOpenPage,
   onPositionChange,
+  theme,
 }: {
   pages: Page[];
   onOpenPage: (id: string) => void;
   onPositionChange: (id: string, position: { x: number; y: number }) => void;
+  theme: Theme;
 }) {
   const initialNodes = useMemo(() => {
     const centerX = 390;
@@ -179,7 +191,7 @@ function GraphView({
       sourceHandle: "source-right",
       targetHandle: "target-left",
       type: "smoothstep",
-      style: { stroke: "#9aaa91", strokeWidth: 1.6 },
+      style: { stroke: "var(--graph-edge)", strokeWidth: 1.6 },
       interactionWidth: 18,
     }));
   }, [pages]);
@@ -231,15 +243,22 @@ function GraphView({
             zoomOnPinch
             aria-label="Interactive graph of linked pages"
           >
-            <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#d9dbd2" />
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={22}
+              size={1}
+              color={theme === "dark" ? "#1b3961" : "#d9e5f7"}
+            />
             <Controls position="bottom-left" showInteractive />
             <MiniMap
               className="graph-minimap"
               position="bottom-right"
               pannable
               zoomable
-              nodeColor={(node) => node.id === "home" ? "#668064" : "#b9c9b0"}
-              maskColor="rgba(57, 67, 53, 0.08)"
+              nodeColor={(node) => theme === "dark"
+                ? node.id === "home" ? "#38cfff" : "#287bff"
+                : node.id === "home" ? "#155dff" : "#91baff"}
+              maskColor={theme === "dark" ? "rgba(2, 6, 12, 0.58)" : "rgba(21, 93, 255, 0.08)"}
             />
             <Panel position="top-right" className="graph-canvas-hint">
               <Move size={13} />
@@ -256,6 +275,7 @@ function GraphView({
 
 function App() {
   const [pages, setPages] = useState<Page[]>([]);
+  const [theme, setTheme] = useState<Theme>(getPreferredTheme);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -271,6 +291,15 @@ function App() {
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   activeIdRef.current = activeId;
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute(
+      "content",
+      theme === "dark" ? "#070b12" : "#f7f9fc",
+    );
+    window.localStorage.setItem("archeon-theme", theme);
+  }, [theme]);
 
   const persistPending = useCallback(async () => {
     const pending = pendingRef.current;
@@ -679,6 +708,16 @@ function App() {
               <span>{saving ? "Saving" : "Saved"}</span>
             </div>
             <span className="topbar-divider" />
+            <button
+              type="button"
+              className="icon-button theme-toggle"
+              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+              aria-pressed={theme === "dark"}
+              title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+              onClick={() => setTheme((current) => current === "light" ? "dark" : "light")}
+            >
+              {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
             <div className="avatar" aria-label="Personal workspace">A</div>
           </div>
         </header>
@@ -691,7 +730,7 @@ function App() {
         )}
 
         {graphOpen ? (
-          <GraphView pages={pages} onOpenPage={openPage} onPositionChange={saveGraphPosition} />
+          <GraphView pages={pages} onOpenPage={openPage} onPositionChange={saveGraphPosition} theme={theme} />
         ) : !activePage ? (
           <main className="no-page-state">
             <div className="empty-icon"><FileText size={21} /></div>

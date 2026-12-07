@@ -1678,12 +1678,14 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
               </Fragment>
             );
           })}
-          {!showArchived && <button type="button" className="new-page-link" onClick={() => setTemplateMenuOpen((open) => !open)} aria-expanded={templateMenuOpen}>
-            <FilePlus2 size={14} />
-            <span>New page or template</span>
-          </button>}
-          {templateMenuOpen && !showArchived && (
-            <div className="template-picker" role="menu" aria-label="Choose a page template">
+          {!showArchived && (
+            <div className="new-page-popover-wrap">
+              <button type="button" className="new-page-link" onClick={() => setTemplateMenuOpen((open) => !open)} aria-expanded={templateMenuOpen}>
+                <FilePlus2 size={14} />
+                <span>New page or template</span>
+              </button>
+              {templateMenuOpen && (
+                <div className="template-picker" role="menu" aria-label="Choose a page template">
               <button type="button" role="menuitem" onClick={() => {
                 setTemplateMenuOpen(false);
                 setImportFileInputOpen(true);
@@ -1708,6 +1710,8 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                   </button>
                 );
               })}
+                </div>
+              )}
             </div>
           )}
         </div>

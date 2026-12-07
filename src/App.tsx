@@ -1573,8 +1573,12 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
               <p className="no-results">{search ? "No matching pages" : "No pages yet"}</p>
             ) : (
               sidebarRows.map(({ page, depth, hasChildren }) => {
-                const index = livePages.findIndex((item) => item.id === page.id);
                 const isCollapsed = collapsedIds.has(page.id);
+                const siblingCount = pages.filter((item) => !item.archivedAt && item.parentId === page.parentId).length;
+                const siblingIndex = pages
+                  .filter((item) => !item.archivedAt && item.parentId === page.parentId)
+                  .sort((a, b) => a.order - b.order)
+                  .findIndex((item) => item.id === page.id);
                 return (
                   <div
                     className={`page-row-wrap ${hasChildren ? "page-row-with-children" : "page-row-no-children"} ${!showArchived && !search ? "page-row-has-add-child" : ""}`}
@@ -1626,10 +1630,6 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                         >
                           <Plus size={12} />
                         </button>
-                        <div className="page-reorder">
-                          <button type="button" aria-label={`Move ${page.title || "Untitled"} up`} title="Move up" disabled={index === 0} onClick={() => void movePage(page, -1)}><ArrowUp size={12} /></button>
-                          <button type="button" aria-label={`Move ${page.title || "Untitled"} down`} title="Move down" disabled={index === livePages.length - 1} onClick={() => void movePage(page, 1)}><ArrowDown size={12} /></button>
-                        </div>
                         <button
                           type="button"
                           className="page-row-trigger"
@@ -1650,6 +1650,9 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                               .sort((a, b) => a.order - b.order)
                               .map((item) => ({ id: item.id, label: item.title || "Untitled" }))}
                             onRename={(target, value) => void renamePage(target, value)}
+                            onReorder={(target, direction) => void movePage(target, direction)}
+                            canMoveUp={siblingIndex > 0}
+                            canMoveDown={siblingIndex < siblingCount - 1}
                             onDuplicate={(target) => void duplicatePage(target)}
                             onToggleFavorite={(target) => void toggleFavorite(target)}
                             onArchive={(target) => void archivePage(target)}
@@ -1678,7 +1681,6 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           {!showArchived && <button type="button" className="new-page-link" onClick={() => setTemplateMenuOpen((open) => !open)} aria-expanded={templateMenuOpen}>
             <FilePlus2 size={14} />
             <span>New page or template</span>
-            <span className="plus-shortcut">+</span>
           </button>}
           {templateMenuOpen && !showArchived && (
             <div className="template-picker" role="menu" aria-label="Choose a page template">

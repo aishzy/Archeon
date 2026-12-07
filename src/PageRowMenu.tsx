@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, ArrowRight, Copy, Star, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, Copy, CornerLeftUp, CornerLeftDown, Star, Trash2 } from "lucide-react";
 import type { Page } from "./database";
 
 interface PageRowMenuProps {
@@ -11,6 +11,9 @@ interface PageRowMenuProps {
   onArchive: (page: Page) => void;
   onDelete: (page: Page) => void;
   onMove: (page: Page, parentId: string | undefined) => void;
+  onReorder: (page: Page, direction: -1 | 1) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
   onClose: () => void;
 }
 
@@ -23,6 +26,9 @@ export function PageRowMenu({
   onArchive,
   onDelete,
   onMove,
+  onReorder,
+  canMoveUp,
+  canMoveDown,
   onClose,
 }: PageRowMenuProps) {
   const [renaming, setRenaming] = useState(false);
@@ -87,6 +93,12 @@ export function PageRowMenu({
             }}
           >
             <ArrowRight size={14} /> Rename
+          </button>
+          <button type="button" role="menuitem" disabled={!canMoveUp} onClick={() => { onReorder(page, -1); onClose(); }}>
+            <CornerLeftUp size={14} /> Move up
+          </button>
+          <button type="button" role="menuitem" disabled={!canMoveDown} onClick={() => { onReorder(page, 1); onClose(); }}>
+            <CornerLeftDown size={14} /> Move down
           </button>
           <button type="button" role="menuitem" onClick={() => { onDuplicate(page); onClose(); }}>
             <Copy size={14} /> Duplicate

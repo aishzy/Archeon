@@ -8,6 +8,15 @@ nested sidebar, edit structured content, link notes together, and explore
 those connections in Graph View. Your workspace stays in this browser; no
 cloud service is needed.
 
+The workspace ships with a small set of sample pages and a sample course
+catalog — subjects like Computer Organization & Architecture, Discrete
+Structures, Machine Learning, Python Programming, Operating Systems, Basics
+of Software Engineering, Database Systems, and Computer Networks — each with
+nested sub-pages, cross-links, and checklists so the sidebar, backlinks, and
+Graph View are populated on first run. These are only added once; your own
+pages and edits are never overwritten, and you can delete or archive any
+sample page you don't want.
+
 The editor supports paragraphs, headings, lists, checklists, quotes,
 callouts, code blocks, dividers, tables, inline dates, and internal page
 links. Use `/` in an empty paragraph to open the block menu — type to filter

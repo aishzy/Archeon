@@ -44,7 +44,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
-import { database, starterPages, getPlainText, type Page } from "./database";
+import { database, starterPages, subjectPages, getPlainText, type Page } from "./database";
 import KnowledgeGraph from "./KnowledgeGraph";
 import { PageDate } from "./PageDate";
 import { Callout } from "./Callout";
@@ -378,10 +378,17 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     async function load() {
       try {
         const storedPages = await database.transaction("rw", database.pages, async () => {
-          const current = await database.pages.orderBy("order").toArray();
+          let current = await database.pages.orderBy("order").toArray();
           if (current.length === 0) {
             await database.pages.bulkAdd(starterPages);
-            return starterPages;
+            current = [...starterPages];
+          }
+          // Add the sample subject pages once; never touch existing user pages.
+          const knownIds = new Set(current.map((page) => page.id));
+          const missing = subjectPages.filter((page) => !knownIds.has(page.id));
+          if (missing.length) {
+            await database.pages.bulkAdd(missing);
+            current = [...current, ...missing];
           }
           return current;
         });

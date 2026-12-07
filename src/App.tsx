@@ -1970,7 +1970,11 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                 className="editor-surface"
                 onClickCapture={(event) => {
                   if (linkPicker && editor && event.target !== event.currentTarget) {
-                    closeLinkPicker(editor.view);
+                    // Clicks inside the picker itself (option buttons, Esc button) select or
+                    // close deliberately; don't race them by unmounting the picker first.
+                    if (!(event.target instanceof Element && event.target.closest(".page-link-picker"))) {
+                      closeLinkPicker(editor.view);
+                    }
                   }
                   const target = event.target;
                   if (!(target instanceof HTMLElement)) return;

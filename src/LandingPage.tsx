@@ -20,7 +20,7 @@ import {
   Terminal,
 } from "lucide-react";
 import Bands from "./BackgroundArt";
-import LandingGraphDemo, { clusterColors } from "./LandingGraphDemo";
+import LandingGraphDemo, { clusterColors, clusterColorsLight } from "./LandingGraphDemo";
 
 interface LandingPageProps {
   theme: "light" | "dark";
@@ -411,14 +411,14 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
                 <span className="landing-window-dot" /><span className="landing-window-dot" /><span className="landing-window-dot" />
                 <span className="landing-graph-frame-title">archeon — graph view</span>
               </div>
-              <LandingGraphDemo />
+              <LandingGraphDemo theme={theme} />
             </div>
           </Reveal>
           <Reveal delay={160}>
             <div className="landing-graph-legend">
               {Object.entries({ Research: "research", Learning: "learning", Projects: "projects", Journal: "journal" }).map(([label, key]) => (
                 <span key={key} className="landing-graph-legend-item">
-                  <span className="landing-graph-legend-dot" style={{ background: clusterColors[key] }} />
+                  <span className="landing-graph-legend-dot" style={{ background: theme === "light" ? clusterColorsLight[key] : clusterColors[key] }} />
                   {label}
                 </span>
               ))}

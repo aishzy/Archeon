@@ -16,6 +16,35 @@ current block, or press `Ctrl/⌘+Shift+↑/↓` to reorder it and
 Page options include favorites, duplication, archive, folders, tags, and
 nesting; backlinks appear below each page's content.
 
+## Page organization
+
+The sidebar is a full page manager. Every page row offers:
+
+- **Create** — the sidebar `+` button, "New page or template", or the `+` on
+  any row to create a page nested inside it.
+- **Rename** — click a title, or use the row's `⋯` menu; internal links and
+  backlinks update automatically.
+- **Duplicate** — copies the page and its content into the same location.
+- **Favorite** — starred pages appear in a Favorites section at the top.
+- **Archive** — archived pages leave the sidebar and Graph View but stay
+  restorable from the Archive view.
+- **Move & reorder** — move a page inside any other page via the `⋯` menu, or
+  reorder pages within their level with the row's arrow buttons.
+- **Nesting** — pages nest arbitrarily deep; chevrons expand and collapse
+  sections, and the collapsed state is remembered.
+- **Icons** — add an emoji icon from the header `+` button or via page
+  options; icons show in the sidebar, breadcrumbs, and quick switcher.
+
+Navigation extras:
+
+- **Breadcrumbs** above the editor show the full page path; every parent is
+  clickable.
+- **Quick switcher** — press `Ctrl/⌘+K` anywhere (or the `⌘K` button in the
+  top bar) to search pages by title or content and open them with `Enter`.
+- `Ctrl/⌘+1` jumps to Home. Sidebar search filters the page tree live.
+- On narrow screens the sidebar becomes a slide-over with a backdrop; opening
+  a page closes it automatically.
+
 Graph View uses a Canvas renderer with D3-force for a live, force-directed
 layout. Drag points to arrange the map, drag the background to pan, scroll or
 pinch to zoom, and select a point to open its page. Filter by folder or tag,

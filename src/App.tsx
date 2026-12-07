@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -40,11 +40,15 @@ import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
-import { database, starterPages, type Page } from "./database";
+import { database, starterPages, getPlainText, type Page } from "./database";
 import KnowledgeGraph from "./KnowledgeGraph";
 import { PageDate } from "./PageDate";
 import { pageTemplates } from "./pageTemplates";
 import { deleteCurrentBlock, moveCurrentBlock } from "./blockCommands";
+import { PageGlyph } from "./PageGlyph";
+import { QuickSwitcher } from "./QuickSwitcher";
+import { PageRowMenu } from "./PageRowMenu";
+import { IconPicker } from "./IconPicker";
 
 type Theme = "light" | "dark";
 
@@ -74,10 +78,6 @@ function localDateValue(date = new Date()) {
 function countOpenTasks(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
   return document.querySelectorAll('ul[data-type="taskList"] li[data-checked="false"]').length;
-}
-
-function getPlainText(html: string) {
-  return new DOMParser().parseFromString(html, "text/html").body.textContent?.toLowerCase() ?? "";
 }
 
 function getDescendantIds(parentId: string, pages: Page[]) {
@@ -119,6 +119,17 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [rowMenuPageId, setRowMenuPageId] = useState<string | null>(null);
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => {
+    try {
+      const stored = window.localStorage.getItem("archeon-collapsed-pages");
+      return new Set<string>(stored ? (JSON.parse(stored) as string[]) : []);
+    } catch {
+      return new Set<string>();
+    }
+  });
   const [title, setTitle] = useState("");
   const activeIdRef = useRef<string | null>(null);
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
@@ -278,6 +289,24 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     return () => document.removeEventListener("click", close);
   }, [userMenuOpen]);
 
+  const navigateHomeRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey) {
+        if (event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          setQuickSwitcherOpen(true);
+        } else if (event.key === "1") {
+          event.preventDefault();
+          navigateHomeRef.current();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   useEffect(
     () => () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -303,6 +332,30 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     [pages, persistPending],
   );
 
+  const toggleCollapsed = useCallback((pageId: string) => {
+    setCollapsedIds((current) => {
+      const next = new Set(current);
+      if (next.has(pageId)) next.delete(pageId);
+      else next.add(pageId);
+      try {
+        window.localStorage.setItem("archeon-collapsed-pages", JSON.stringify([...next]));
+      } catch {
+        /* localStorage unavailable — collapse state stays in memory */
+      }
+      return next;
+    });
+  }, []);
+
+  const setIcon = async (page: Page, icon: string | undefined) => {
+    try {
+      await database.pages.update(page.id, { icon });
+      setPages((current) => current.map((item) => (item.id === page.id ? { ...item, icon } : item)));
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't save the page icon: ${reason.message}` : "Couldn't save the page icon.");
+    }
+  };
+
   const createPage = async (templateId = "blank", parentId?: string) => {
     const template = pageTemplates.find((item) => item.id === templateId) ?? pageTemplates[0];
     const content = template.content();
@@ -326,26 +379,30 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       setMobileSidebarOpen(false);
       setShowArchived(false);
       setTemplateMenuOpen(false);
+      if (parentId) setCollapsedIds((current) => {
+        const next = new Set(current);
+        next.delete(parentId);
+        return next;
+      });
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? `Couldn't create a page: ${reason.message}` : "Couldn't create a page.");
     }
   };
 
-  const renamePage = async (value: string) => {
-    if (!activePage) return;
+  const renamePage = async (page: Page, value: string) => {
     const nextTitle = value.trim() || "Untitled";
-    setTitle(nextTitle);
-    if (nextTitle === activePage.title) return;
+    if (page.id === activePage?.id) setTitle(nextTitle);
+    if (nextTitle === (page.title || "Untitled")) return;
     try {
-      if (!await persistPending()) return;
+      if (page.id === activeIdRef.current && !await persistPending()) return;
       const currentPages = await database.pages.toArray();
-      const currentPage = currentPages.find((page) => page.id === activePage.id);
+      const currentPage = currentPages.find((item) => item.id === page.id);
       if (!currentPage) throw new Error("The page no longer exists.");
       const oldTitle = currentPage.title || "Untitled";
-      const updates = currentPages.map((page) => {
-        if (page.id === currentPage.id) return { ...page, title: nextTitle, updatedAt: Date.now() };
-        const document = new DOMParser().parseFromString(page.content, "text/html");
+      const updates = currentPages.map((item) => {
+        if (item.id === currentPage.id) return { ...item, title: nextTitle, updatedAt: Date.now() };
+        const document = new DOMParser().parseFromString(item.content, "text/html");
         let changed = false;
         document.querySelectorAll("a[href]").forEach((anchor) => {
           if (anchor.getAttribute("href") === `page://${currentPage.id}` && anchor.textContent?.trim() === oldTitle) {
@@ -353,12 +410,12 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
             changed = true;
           }
         });
-        return changed ? { ...page, content: document.body.innerHTML, updatedAt: Date.now() } : page;
+        return changed ? { ...item, content: document.body.innerHTML, updatedAt: Date.now() } : item;
       });
       await database.transaction("rw", database.pages, async () => {
         await Promise.all(updates
-          .filter((page, index) => page !== currentPages[index])
-          .map((page) => database.pages.put(page)));
+          .filter((item, index) => item !== currentPages[index])
+          .map((item) => database.pages.put(item)));
       });
       setPages([...updates].sort((a, b) => a.order - b.order));
       setError(null);
@@ -479,19 +536,20 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   };
 
   const movePage = async (page: Page, direction: -1 | 1) => {
-    const ordered = pages.filter((item) => !item.archivedAt).sort((a, b) => a.order - b.order);
-    const index = ordered.findIndex((item) => item.id === page.id);
+    const siblings = pages
+      .filter((item) => !item.archivedAt && item.parentId === page.parentId)
+      .sort((a, b) => a.order - b.order);
+    const index = siblings.findIndex((item) => item.id === page.id);
     const destination = index + direction;
-    if (index < 0 || destination < 0 || destination >= ordered.length) return;
-    [ordered[index], ordered[destination]] = [ordered[destination], ordered[index]];
-    const archived = pages.filter((item) => Boolean(item.archivedAt)).sort((a, b) => a.order - b.order);
-    const next = [
-      ...ordered.map((item, position) => ({ ...item, order: position })),
-      ...archived.map((item, position) => ({ ...item, order: ordered.length + position })),
-    ];
+    if (index < 0 || destination < 0 || destination >= siblings.length) return;
+    [siblings[index], siblings[destination]] = [siblings[destination], siblings[index]];
+    const orderById = new Map(siblings.map((item, position) => [item.id, position]));
+    const next = [...pages].map((item) =>
+      orderById.has(item.id) ? { ...item, order: orderById.get(item.id)! } : item,
+    );
     try {
       await database.transaction("rw", database.pages, async () => {
-        await Promise.all(next.map((item) => database.pages.update(item.id, { order: item.order })));
+        await Promise.all([...orderById].map(([id, order]) => database.pages.update(id, { order })));
       });
       setPages(next);
       setError(null);
@@ -545,6 +603,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     if (homePage) openPage(homePage.id);
     else void createPage();
   };
+  navigateHomeRef.current = navigateHome;
 
   const addPageLink = (page: Page) => {
     if (!editor) return;
@@ -593,7 +652,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   }, [listedPages, search]);
   const sidebarRows = useMemo(() => {
     const sorted = [...visiblePages].sort((a, b) => a.order - b.order);
-    if (showArchived || search.trim()) return sorted.map((page) => ({ page, depth: 0 }));
+    if (showArchived || search.trim()) return sorted.map((page) => ({ page, depth: 0, hasChildren: false }));
     const ids = new Set(sorted.map((page) => page.id));
     const childrenByParent = new Map<string, Page[]>();
     for (const page of sorted) {
@@ -602,12 +661,14 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       children.push(page);
       childrenByParent.set(page.parentId, children);
     }
-    const rows: { page: Page; depth: number }[] = [];
+    const rows: { page: Page; depth: number; hasChildren: boolean }[] = [];
     const visited = new Set<string>();
     const visit = (page: Page, depth: number) => {
       if (visited.has(page.id)) return;
       visited.add(page.id);
-      rows.push({ page, depth });
+      const hasChildren = (childrenByParent.get(page.id) ?? []).length > 0;
+      rows.push({ page, depth, hasChildren });
+      if (collapsedIds.has(page.id)) return;
       for (const child of childrenByParent.get(page.id) ?? []) visit(child, depth + 1);
     };
     for (const page of sorted) {
@@ -615,8 +676,22 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     }
     for (const page of sorted) visit(page, 0);
     return rows;
-  }, [search, showArchived, visiblePages]);
+  }, [search, showArchived, visiblePages, collapsedIds]);
   const favoritePages = livePages.filter((page) => page.favorite && !search.trim());
+  const breadcrumbTrail = useMemo(() => {
+    if (!activePage) return [] as Page[];
+    const trail: Page[] = [];
+    let current: Page | undefined = activePage;
+    const seen = new Set<string>();
+    while (current && current.parentId && !seen.has(current.id)) {
+      seen.add(current.id);
+      const parent: Page | undefined = livePages.find((page) => page.id === current!.parentId);
+      if (!parent || seen.has(parent.id)) break;
+      trail.unshift(parent);
+      current = parent;
+    }
+    return trail;
+  }, [activePage, livePages]);
   const recentPages = [...livePages]
     .filter((page) => page.id !== activePage?.id && page.id !== "home")
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -731,7 +806,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
               <div className="section-subheading">FAVORITES</div>
               {favoritePages.map((page) => (
                 <button type="button" key={page.id} className={`nav-item favorite-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`} onClick={() => openPage(page.id)}>
-                  <Star size={13} fill="currentColor" />
+                  <PageGlyph icon={page.icon} favorite={page.favorite} size={13} />
                   <span>{page.title || "Untitled"}</span>
                 </button>
               ))}
@@ -741,27 +816,101 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
             {sidebarRows.length === 0 ? (
               <p className="no-results">{search ? "No matching pages" : "No pages yet"}</p>
             ) : (
-              sidebarRows.map(({ page, depth }) => {
+              sidebarRows.map(({ page, depth, hasChildren }) => {
                 const index = livePages.findIndex((item) => item.id === page.id);
+                const isCollapsed = collapsedIds.has(page.id);
                 return (
-                  <div className="page-row-wrap" key={page.id}>
+                  <div
+                    className={`page-row-wrap ${hasChildren ? "page-row-with-children" : "page-row-no-children"} ${!showArchived && !search ? "page-row-has-add-child" : ""}`}
+                    key={page.id}
+                  >
                     <button
                       type="button"
                       className={`nav-item page-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`}
                       style={{ paddingLeft: `${9 + Math.min(depth, 5) * 14}px` }}
                       onClick={() => { setGraphOpen(false); openPage(page.id); }}
                     >
-                      {showArchived ? <Archive size={13} /> : page.favorite ? <Star size={13} fill="currentColor" /> : <FileText size={14} strokeWidth={1.7} />}
+                      {!showArchived && !search && hasChildren ? (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          className={`page-chevron ${isCollapsed ? "page-chevron-collapsed" : ""}`}
+                          aria-label={isCollapsed ? `Expand ${page.title || "Untitled"}` : `Collapse ${page.title || "Untitled"}`}
+                          aria-expanded={!isCollapsed}
+                          title={isCollapsed ? "Expand sub-pages" : "Collapse sub-pages"}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleCollapsed(page.id);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              toggleCollapsed(page.id);
+                            }
+                          }}
+                        >
+                          <ChevronDown size={13} />
+                        </span>
+                      ) : (
+                        <span className="page-chevron" aria-hidden="true" style={{ visibility: "hidden" }}><ChevronDown size={13} /></span>
+                      )}
+                      {showArchived ? <Archive size={13} /> : <PageGlyph icon={page.icon} favorite={page.favorite} />}
                       <span className="page-nav-title">{page.title || "Untitled"}</span>
                     </button>
                     {showArchived ? (
                       <button type="button" className="page-restore" aria-label={`Restore ${page.title || "Untitled"}`} title="Restore page" onClick={() => void restorePage(page)}><Archive size={12} /></button>
-                    ) : (
-                      <div className="page-reorder">
-                        <button type="button" aria-label={`Move ${page.title || "Untitled"} up`} title="Move up" disabled={index === 0} onClick={() => void movePage(page, -1)}><ArrowUp size={12} /></button>
-                        <button type="button" aria-label={`Move ${page.title || "Untitled"} down`} title="Move down" disabled={index === livePages.length - 1} onClick={() => void movePage(page, 1)}><ArrowDown size={12} /></button>
-                      </div>
-                    )}
+                    ) : !search.trim() ? (
+                      <>
+                        <button
+                          type="button"
+                          className="page-add-child"
+                          aria-label={`Add a page inside ${page.title || "Untitled"}`}
+                          title="Add a sub-page"
+                          onClick={() => void createPage("blank", page.id)}
+                        >
+                          <Plus size={12} />
+                        </button>
+                        <div className="page-reorder">
+                          <button type="button" aria-label={`Move ${page.title || "Untitled"} up`} title="Move up" disabled={index === 0} onClick={() => void movePage(page, -1)}><ArrowUp size={12} /></button>
+                          <button type="button" aria-label={`Move ${page.title || "Untitled"} down`} title="Move down" disabled={index === livePages.length - 1} onClick={() => void movePage(page, 1)}><ArrowDown size={12} /></button>
+                        </div>
+                        <button
+                          type="button"
+                          className="page-row-trigger"
+                          aria-label={`${page.title || "Untitled"} — more actions`}
+                          title="More actions"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setRowMenuPageId((current) => (current === page.id ? null : page.id));
+                          }}
+                        >
+                          <MoreHorizontal size={14} />
+                        </button>
+                        {rowMenuPageId === page.id && (
+                          <PageRowMenu
+                            page={page}
+                            moveTargets={livePages
+                              .filter((item) => item.id !== page.id && !getDescendantIds(page.id, pages).has(item.id))
+                              .sort((a, b) => a.order - b.order)
+                              .map((item) => ({ id: item.id, label: item.title || "Untitled" }))}
+                            onRename={(target, value) => void renamePage(target, value)}
+                            onDuplicate={(target) => void duplicatePage(target)}
+                            onToggleFavorite={(target) => void toggleFavorite(target)}
+                            onArchive={(target) => void archivePage(target)}
+                            onDelete={(target) => void deletePage(target)}
+                            onMove={(target, parentId) => {
+                              const descendants = getDescendantIds(target.id, pages);
+                              if (parentId === target.id || (parentId && descendants.has(parentId))) {
+                                setError("A page can't be moved inside itself.");
+                                return;
+                              }
+                              void savePageOrganization(target, target.folder ?? "", target.tags?.join(", ") ?? "", parentId ?? "");
+                            }}
+                            onClose={() => setRowMenuPageId(null)}
+                          />
+                        )}
+                      </>
+                    ) : null}
                   </div>
                 );
               })
@@ -802,15 +951,41 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                 <PanelLeftClose size={16} />
               </button>
             )}
-            <span className="breadcrumb-workspace">My workspace</span>
-            <span className="breadcrumb-slash">/</span>
+            <button type="button" className="breadcrumb-workspace breadcrumb-link" onClick={navigateHome}>My workspace</button>
             {graphOpen ? (
               <span className="breadcrumb-current">Graph view</span>
+            ) : activePage ? (
+              <>
+                {breadcrumbTrail.map((parent) => (
+                  <Fragment key={parent.id}>
+                    <span className="breadcrumb-slash">/</span>
+                    <button type="button" className="breadcrumb-link" onClick={() => openPage(parent.id)}>
+                      {parent.icon && <span className="breadcrumb-icon" aria-hidden="true">{parent.icon}</span>}
+                      <span>{parent.title || "Untitled"}</span>
+                    </button>
+                  </Fragment>
+                ))}
+                <span className="breadcrumb-slash">/</span>
+                <span className="breadcrumb-current">
+                  {activePage.icon && <span className="breadcrumb-icon" aria-hidden="true">{activePage.icon}</span>}
+                  {activePage.title || "Untitled"}
+                </span>
+              </>
             ) : (
-              <span className="breadcrumb-current">{activePage?.title || "Untitled"}</span>
+              <span className="breadcrumb-current">Untitled</span>
             )}
           </div>
           <div className="topbar-right">
+            <button
+              type="button"
+              className="icon-button theme-toggle quick-switcher-button"
+              aria-label="Find a page (Ctrl or Command K)"
+              title="Find a page (Ctrl/⌘ K)"
+              onClick={() => setQuickSwitcherOpen(true)}
+            >
+              <Search size={15} />
+              <span className="quick-switcher-hint">⌘K</span>
+            </button>
             <div className={`save-status ${saving ? "save-status-saving" : ""}`} role="status">
               {saving ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}
               <span>{saving ? "Saving" : "Saved"}</span>
@@ -915,6 +1090,29 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
 
               <div className="document-header">
                 <div className="document-icon">{activePage.id === "home" ? <span>⌂</span> : <FileText size={21} strokeWidth={1.5} />}</div>
+                <button
+                  type="button"
+                  className="page-icon-button"
+                  aria-label={activePage.icon ? `Change page icon (${activePage.icon})` : "Add a page icon"}
+                  title={activePage.icon ? "Change page icon" : "Add a page icon"}
+                  aria-haspopup="dialog"
+                  aria-expanded={iconPickerOpen}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setIconPickerOpen((open) => !open);
+                  }}
+                >
+                  {activePage.icon || "＋"}
+                </button>
+                {iconPickerOpen && (
+                  <div className="page-menu-wrap" style={{ position: "relative" }}>
+                    <IconPicker
+                      currentIcon={activePage.icon}
+                      onPick={(icon) => void setIcon(activePage, icon)}
+                      onClose={() => setIconPickerOpen(false)}
+                    />
+                  </div>
+                )}
                 <input
                   className="document-title"
                   aria-label="Page title"
@@ -922,7 +1120,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                   placeholder="Untitled"
                   onChange={(event) => setTitle(event.target.value)}
                   onBlur={() => {
-                    if (title !== activePage.title) void renamePage(title);
+                    if (title !== activePage.title) void renamePage(activePage, title);
                   }}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") event.currentTarget.blur();
@@ -1133,6 +1331,13 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
           </main>
         )}
       </section>
+      {quickSwitcherOpen && (
+        <QuickSwitcher
+          pages={livePages}
+          onOpenPage={openPage}
+          onClose={() => setQuickSwitcherOpen(false)}
+        />
+      )}
     </div>
   );
 }

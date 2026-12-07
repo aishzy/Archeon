@@ -8,6 +8,7 @@ export interface Page {
   folder?: string;
   tags?: string[];
   parentId?: string;
+  icon?: string;
   favorite?: boolean;
   archivedAt?: number;
   position?: { x: number; y: number };
@@ -30,6 +31,10 @@ class ArcheonDatabase extends Dexie {
 }
 
 export const database = new ArcheonDatabase();
+
+export function getPlainText(html: string) {
+  return new DOMParser().parseFromString(html, "text/html").body.textContent?.toLowerCase() ?? "";
+}
 
 export const starterPages: Page[] = [
   {

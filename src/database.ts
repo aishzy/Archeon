@@ -1,8 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Collection } from "./collectionTypes";
-import type { PageWidth, Typography } from "./workspacePreferences";
-
-export interface Page {
+import type { PageWidth, Typography } from "./workspacePreferences";export interface Page {
   id: string;
   title: string;
   content: string;
@@ -30,8 +28,8 @@ export interface Page {
 class ArcheonDatabase extends Dexie {
   pages!: EntityTable<Page, "id">;
 
-  constructor() {
-    super("archeon");
+  constructor(name = "archeon") {
+    super(name);
     this.version(1).stores({
       pages: "id, order, updatedAt",
     });
@@ -39,6 +37,14 @@ class ArcheonDatabase extends Dexie {
 }
 
 export const database = new ArcheonDatabase();
+
+/**
+ * A throwaway database for the "Explore Archeon" demo. Same schema as the
+ * real workspace, but lives in its own IndexedDB database and is wiped clean
+ * whenever a demo session starts or ends — the user's real pages are never
+ * touched by anything done in demo mode.
+ */
+export const demoDatabase = new ArcheonDatabase("archeon-demo");
 
 export function getPlainText(html: string) {
   return new DOMParser().parseFromString(html, "text/html").body.textContent?.toLowerCase() ?? "";

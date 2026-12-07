@@ -31,6 +31,7 @@ import {
   Quote,
   Search,
   Sparkles,
+  Settings,
   Star,
   Sun,
   Table2,
@@ -44,7 +45,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
-import { database, starterPages, subjectPages, getPlainText, type Page } from "./database";
+import { database, getPlainText, type Page } from "./database";
 import KnowledgeGraph from "./KnowledgeGraph";
 import { PageDate } from "./PageDate";
 import { Callout } from "./Callout";
@@ -68,6 +69,11 @@ import { parseMarkdown, type MarkdownParseResult } from "./markdownToHtml";
 import { buildFrontmatter, htmlToMarkdown, safePageFilename } from "./htmlToMarkdown";
 import { CommandPanel, type CommandItem } from "./CommandPanel";
 import { ShortcutHelpDialog } from "./ShortcutHelpDialog";
+import { OnboardingDialog, type OnboardingChoice } from "./OnboardingDialog";
+import { SettingsDialog } from "./SettingsDialog";
+import { clearDemoDatabase, demoDatabase, resetDemoDatabase } from "./demoWorkspace";
+import { setupWorkspaceDatabase, type WorkspaceMode } from "./workspace";
+import { loadProfile, saveProfile, PROFILE_ACCENT_COLORS, type Profile } from "./profile";
 import { SHORTCUTS, BLOCK_SHORTCUT_KEYS } from "./shortcuts";
 import {
   loadPreferences,
@@ -132,15 +138,30 @@ interface AppProps {
   themeMode: ThemeMode;
   onChangeThemeMode: (mode: ThemeMode) => void;
   userName: string | null;
+  /** "demo" while the user is exploring; "fresh" | "sample" for a real workspace. */
+  workspaceMode: WorkspaceMode | null;
+  onWorkspaceModeChange: (mode: WorkspaceMode | null) => void;
+  /** Leave demo mode back to the landing page. */
+  onExitDemo: () => void;
   onSignOut: () => void;
 }
 
-function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppProps) {
+function App({
+  theme,
+  themeMode,
+  onChangeThemeMode,
+  userName,
+  workspaceMode,
+  onWorkspaceModeChange,
+  onExitDemo,
+  onSignOut,
+}: AppProps) {
   const [pages, setPages] = useState<Page[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exitDemoPrompt, setExitDemoPrompt] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem("archeon.sidebarWidth"));
@@ -178,10 +199,17 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     }
   });
   const [preferences, setPreferences] = useState<WorkspacePreferences>(() => loadPreferences());
+  const [profile, setProfile] = useState<Profile>(() => loadProfile());
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [sidebarMenuOpen, setSidebarMenuOpen] = useState(false);
   const [title, setTitle] = useState("");
+  /** True while the throwaway "Explore Archeon" demo session is running. */
+  const demoActive = workspaceMode === "demo";
+  /** Pages live in the real database, except in demo mode where they run in
+   *  the throwaway demo database — every write below goes to this alias. */
+  const db = demoActive ? demoDatabase : database;
   const activeIdRef = useRef<string | null>(null);
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -207,7 +235,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     const links = extractPageLinks(pending.html);
     const updatedAt = Date.now();
     try {
-      await database.pages.update(pending.id, {
+      await db.pages.update(pending.id, {
         content: pending.html,
         links,
         updatedAt,
@@ -382,25 +410,26 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     let cancelled = false;
     async function load() {
       try {
-        const storedPages = await database.transaction("rw", database.pages, async () => {
-          let current = await database.pages.orderBy("order").toArray();
-          if (current.length === 0) {
-            await database.pages.bulkAdd(starterPages);
-            current = [...starterPages];
+        if (workspaceMode === "demo") {
+          // Demo session: run on a throwaway database so everything works for
+          // real, but nothing the user tries ever touches their workspace.
+          await resetDemoDatabase();
+          const demoPages = await demoDatabase.pages.orderBy("order").toArray();
+          if (!cancelled) {
+            setPages(demoPages);
+            setActiveId(demoPages.find((page) => !page.archivedAt)?.id ?? null);
+            setError(null);
           }
-          // Add the sample subject pages once; never touch existing user pages.
-          const knownIds = new Set(current.map((page) => page.id));
-          const missing = subjectPages.filter((page) => !knownIds.has(page.id));
-          if (missing.length) {
-            await database.pages.bulkAdd(missing);
-            current = [...current, ...missing];
+        } else {
+          // Real workspace: never seed here — dummy pages are only added when
+          // the user opts in during onboarding. Existing workspaces open
+          // exactly as they were left.
+          const storedPages = await db.pages.orderBy("order").toArray();
+          if (!cancelled) {
+            setPages(storedPages);
+            setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
+            setError(null);
           }
-          return current;
-        });
-        if (!cancelled) {
-          setPages(storedPages);
-          setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
-          setError(null);
         }
       } catch (reason) {
         if (!cancelled) {
@@ -418,7 +447,31 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [workspaceMode]);
+
+  const initializeWorkspace = useCallback(async (choice: OnboardingChoice) => {
+    // Always targets the real workspace database, even when called from the
+    // demo — this is the moment the user leaves the demo behind.
+    if (demoActive) await clearDemoDatabase();
+    onWorkspaceModeChange(choice);
+    try {
+      await setupWorkspaceDatabase(choice);
+      const storedPages = await database.pages.orderBy("order").toArray();
+      setPages(storedPages);
+      setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? `We couldn't set up your workspace: ${reason.message}`
+          : "We couldn't set up your workspace.",
+      );
+    }
+  }, [onWorkspaceModeChange, demoActive]);
+
+  /** Leave the demo and set up a real workspace (fresh or with samples). */
+  const exitDemoToWorkspace = useCallback(async (choice: OnboardingChoice) => {
+    await initializeWorkspace(choice);
+  }, [initializeWorkspace]);
 
   const activePage = pages.find((page) => page.id === activeId) ?? null;
 
@@ -687,7 +740,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
 
   const setIcon = async (page: Page, icon: string | undefined) => {
     try {
-      await database.pages.update(page.id, { icon });
+      await db.pages.update(page.id, { icon });
       setPages((current) => current.map((item) => (item.id === page.id ? { ...item, icon } : item)));
       setError(null);
     } catch (reason) {
@@ -697,7 +750,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
 
   const setCover = async (page: Page, cover: string | undefined) => {
     try {
-      await database.pages.update(page.id, { cover });
+      await db.pages.update(page.id, { cover });
       setPages((current) => current.map((item) => (item.id === page.id ? { ...item, cover } : item)));
       setError(null);
     } catch (reason) {
@@ -707,7 +760,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
 
   const setLayoutOverride = async (page: Page, layout: Page["layout"]) => {
     try {
-      await database.pages.update(page.id, { layout });
+      await db.pages.update(page.id, { layout });
       setPages((current) => current.map((item) => (item.id === page.id ? { ...item, layout } : item)));
       setError(null);
     } catch (reason) {
@@ -744,7 +797,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     };
     try {
       if (!await persistPending()) return;
-      await database.pages.add(page);
+      await db.pages.add(page);
       setPages((current) => [...current, page].sort((a, b) => a.order - b.order));
       setActiveId(page.id);
       setGraphOpen(false);
@@ -837,7 +890,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
               createdAt: Date.now(),
               updatedAt: Date.now(),
             };
-            await database.pages.add(page);
+            await db.pages.add(page);
             titleMap.set(key, page.id);
           }
         }
@@ -855,7 +908,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         );
         if (overwrite) {
           if (!await persistPending()) return;
-          await database.pages.update(existing.id, { content: parsed.html, links: extractPageLinks(parsed.html), updatedAt: Date.now() });
+          await db.pages.update(existing.id, { content: parsed.html, links: extractPageLinks(parsed.html), updatedAt: Date.now() });
           setPages((current) => current.map((item) => (item.id === existing.id ? { ...item, content: parsed.html, links: extractPageLinks(parsed.html), updatedAt: Date.now() } : item)));
           setActiveId(existing.id);
           setGraphOpen(false);
@@ -893,7 +946,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         updatedAt: now,
       };
       if (!await persistPending()) return;
-      await database.pages.add(page);
+      await db.pages.add(page);
       setPages((current) => [...current, page].sort((a, b) => a.order - b.order));
       setActiveId(importId);
       setGraphOpen(false);
@@ -969,7 +1022,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const updateCollection = async (collection: Collection) => {
     if (!activePage || !activePage.collection) return;
     try {
-      await database.pages.update(activePage.id, { collection, updatedAt: Date.now() });
+      await db.pages.update(activePage.id, { collection, updatedAt: Date.now() });
       setPages((current) => current.map((item) => (item.id === activePage.id ? { ...item, collection, updatedAt: Date.now() } : item)));
       setError(null);
     } catch (reason) {
@@ -983,7 +1036,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     if (nextTitle === (page.title || "Untitled")) return;
     try {
       if (page.id === activeIdRef.current && !await persistPending()) return;
-      const currentPages = await database.pages.toArray();
+      const currentPages = await db.pages.toArray();
       const currentPage = currentPages.find((item) => item.id === page.id);
       if (!currentPage) throw new Error("The page no longer exists.");
       const oldTitle = currentPage.title || "Untitled";
@@ -999,10 +1052,10 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         });
         return changed ? { ...item, content: document.body.innerHTML, updatedAt: Date.now() } : item;
       });
-      await database.transaction("rw", database.pages, async () => {
+      await db.transaction("rw", db.pages, async () => {
         await Promise.all(updates
           .filter((item, index) => item !== currentPages[index])
-          .map((item) => database.pages.put(item)));
+          .map((item) => db.pages.put(item)));
       });
       setPages([...updates].sort((a, b) => a.order - b.order));
       setError(null);
@@ -1015,7 +1068,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     if (!window.confirm(`Delete “${page.title || "Untitled"}”? This can't be undone.`)) return;
     try {
       if (!await persistPending()) return;
-      const currentPages = await database.pages.toArray();
+      const currentPages = await db.pages.toArray();
       const remaining = currentPages.filter((item) => item.id !== page.id).map((item) => {
         const document = new DOMParser().parseFromString(item.content, "text/html");
         document.querySelectorAll("a[href]").forEach((anchor) => {
@@ -1032,9 +1085,9 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           parentId,
         };
       });
-      await database.transaction("rw", database.pages, async () => {
-        await database.pages.delete(page.id);
-        await database.pages.bulkPut(remaining);
+      await db.transaction("rw", db.pages, async () => {
+        await db.pages.delete(page.id);
+        await db.pages.bulkPut(remaining);
       });
       const orderedRemaining = remaining.sort((a, b) => a.order - b.order);
       setPages(orderedRemaining);
@@ -1052,7 +1105,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const duplicatePage = async (page: Page) => {
     try {
       if (!await persistPending()) return;
-      const source = await database.pages.get(page.id);
+      const source = await db.pages.get(page.id);
       if (!source) throw new Error("The page no longer exists.");
       const now = Date.now();
       const copy: Page = {
@@ -1067,7 +1120,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         createdAt: now,
         updatedAt: now,
       };
-      await database.pages.add(copy);
+      await db.pages.add(copy);
       setPages((current) => [...current, copy].sort((a, b) => a.order - b.order));
       setActiveId(copy.id);
       setPageMenuOpen(false);
@@ -1082,7 +1135,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     try {
       if (!await persistPending()) return;
       const archivedAt = Date.now();
-      await database.pages.update(page.id, { archivedAt });
+      await db.pages.update(page.id, { archivedAt });
       setPages((current) => current.map((item) => item.id === page.id ? { ...item, archivedAt } : item));
       setPageMenuOpen(false);
       setShowArchived(false);
@@ -1099,7 +1152,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
 
   const restorePage = async (page: Page) => {
     try {
-      await database.pages.update(page.id, { archivedAt: undefined });
+      await db.pages.update(page.id, { archivedAt: undefined });
       setPages((current) => current.map((item) => item.id === page.id ? { ...item, archivedAt: undefined } : item));
       setActiveId(page.id);
       setShowArchived(false);
@@ -1114,7 +1167,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const toggleFavorite = async (page: Page) => {
     const favorite = !page.favorite;
     try {
-      await database.pages.update(page.id, { favorite });
+      await db.pages.update(page.id, { favorite });
       setPages((current) => current.map((item) => item.id === page.id ? { ...item, favorite } : item));
       setPageMenuOpen(false);
       setError(null);
@@ -1136,8 +1189,8 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
       orderById.has(item.id) ? { ...item, order: orderById.get(item.id)! } : item,
     );
     try {
-      await database.transaction("rw", database.pages, async () => {
-        await Promise.all([...orderById].map(([id, order]) => database.pages.update(id, { order })));
+      await db.transaction("rw", db.pages, async () => {
+        await Promise.all([...orderById].map(([id, order]) => db.pages.update(id, { order })));
       });
       setPages(next);
       setError(null);
@@ -1148,7 +1201,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
 
   const saveGraphPosition = useCallback(async (id: string, graphPosition: { x: number; y: number }) => {
     try {
-      await database.pages.update(id, { graphPosition });
+      await db.pages.update(id, { graphPosition });
       setPages((current) => current.map((page) => page.id === id ? { ...page, graphPosition } : page));
       setError(null);
     } catch (reason) {
@@ -1168,7 +1221,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
       return;
     }
     try {
-      await database.pages.update(page.id, {
+      await db.pages.update(page.id, {
         folder: folder || undefined,
         tags: tags.length ? tags : undefined,
         parentId,
@@ -1959,6 +2012,11 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
               <button
                 type="button"
                 className="avatar"
+                style={{
+                  color: PROFILE_ACCENT_COLORS[profile.accent],
+                  borderColor: `${PROFILE_ACCENT_COLORS[profile.accent]}66`,
+                  background: `${PROFILE_ACCENT_COLORS[profile.accent]}1a`,
+                }}
                 aria-label={userName ? `${userName}'s workspace — open account menu` : "Personal workspace — open account menu"}
                 aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
@@ -1967,12 +2025,20 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                   setUserMenuOpen((open) => !open);
                 }}
               >
-                {userName ? userName.trim().charAt(0).toUpperCase() : "A"}
+                {(profile.displayName || userName || "A").trim().charAt(0).toUpperCase()}
               </button>
               {userMenuOpen && (
                 <div className="user-popover" role="menu">
-                  <div className="user-popover-name">{userName || "Local workspace"}</div>
-                  <div className="user-popover-hint">Private on this device</div>
+                  <div className="user-popover-name">{profile.displayName || userName || "Local workspace"}</div>
+                  <div className="user-popover-hint">
+                    {userName ? "Sync enabled · private on this device" : "Private on this device"}
+                  </div>
+                  <button type="button" role="menuitem" className="user-popover-link" onClick={() => {
+                    setUserMenuOpen(false);
+                    setSettingsOpen(true);
+                  }}>
+                    <Settings size={13} /> Settings & profile
+                  </button>
                   <button type="button" role="menuitem" className="user-popover-link" onClick={() => {
                     setUserMenuOpen(false);
                     setShortcutHelpOpen(true);
@@ -1984,13 +2050,39 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                     setUserMenuOpen(false);
                     onSignOut();
                   }}>
-                    <LogOut size={13} /> Sign out to landing page
+                    <LogOut size={13} /> {userName ? "Sign out to landing page" : "Back to landing page"}
                   </button>
                 </div>
               )}
             </div>
           </div>
         </header>
+
+        {demoActive && !graphOpen && (
+          <div className="demo-banner" role="status">
+            <span className="demo-banner-dot" aria-hidden="true" />
+            <span className="demo-banner-text">
+              <strong>Demo mode</strong> — a quick look at how Archeon works. Nothing you do here
+              is kept.
+            </span>
+            <div className="demo-banner-actions">
+              <button
+                type="button"
+                className="demo-banner-button"
+                onClick={() => setExitDemoPrompt(true)}
+              >
+                Start my own workspace
+              </button>
+              <button
+                type="button"
+                className="demo-banner-exit"
+                onClick={onExitDemo}
+              >
+                Exit demo
+              </button>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="error-banner" role="alert">
@@ -2050,7 +2142,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                 <section className="welcome-panel">
                   <div className="welcome-copy">
                     <div className="welcome-kicker"><Sparkles size={13} /> YOUR SPACE TO THINK</div>
-                    <h1>{greetingForTime(new Date().getHours())}.</h1>
+                    <h1>{greetingForTime(new Date().getHours())}{profile.displayName ? `, ${profile.displayName}` : ""}.</h1>
                     <p>A little room for everything on your mind.</p>
                   </div>
                   <div className="welcome-illustration" aria-hidden="true">
@@ -2502,6 +2594,28 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         />
       )}
       {shortcutHelpOpen && <ShortcutHelpDialog onClose={() => setShortcutHelpOpen(false)} />}
+      {settingsOpen && (
+        <SettingsDialog
+          profile={profile}
+          onChangeProfile={(next) => {
+            setProfile(next);
+            saveProfile(next);
+          }}
+          themeMode={themeMode}
+          onChangeThemeMode={onChangeThemeMode}
+          userName={userName}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {exitDemoPrompt && (
+        <OnboardingDialog
+          onChoose={(choice) => {
+            setExitDemoPrompt(false);
+            void exitDemoToWorkspace(choice);
+          }}
+          onClose={() => setExitDemoPrompt(false)}
+        />
+      )}
     </div>
   );
 }

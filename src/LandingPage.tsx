@@ -25,7 +25,10 @@ import LandingGraphDemo, { clusterColors } from "./LandingGraphDemo";
 interface LandingPageProps {
   theme: "light" | "dark";
   onToggleTheme: () => void;
+  /** "Explore Archeon" — quick demo session. */
   onEnter: () => void;
+  /** "Get Started" — set up a real workspace (fresh or with sample pages). */
+  onGetStarted: () => void;
   onSignUp: () => void;
   onSignIn: () => void;
 }
@@ -177,7 +180,7 @@ const downloadTargets: Record<Platform, DownloadTarget[]> = {
   ],
 };
 
-function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: LandingPageProps) {
+function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, onSignIn }: LandingPageProps) {
   const year = useMemo(() => new Date().getFullYear(), []);
   const [platform] = useState<Platform>(() => detectPlatform());
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>(() => detectPlatform());
@@ -216,7 +219,7 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
           <button type="button" className="landing-ghost-button" onClick={onSignIn}>
             Sign in
           </button>
-          <button type="button" className="landing-primary-button" onClick={onSignUp}>
+          <button type="button" className="landing-primary-button" onClick={onGetStarted}>
             Get Started
           </button>
         </div>
@@ -240,11 +243,15 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
               learning, and projects into one connected workspace.
             </p>
             <div className="landing-hero-cta">
-              <button type="button" className="landing-primary-button landing-cta-large" onClick={onEnter}>
-                Explore Archeon
+              <button type="button" className="landing-primary-button landing-cta-large" onClick={onGetStarted}>
+                Get Started
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
-              <a className="landing-outline-button landing-cta-large" href="#download">
+              <button type="button" className="landing-outline-button landing-cta-large" onClick={onEnter}>
+                <Sparkles size={16} aria-hidden="true" />
+                Explore Archeon — live demo
+              </button>
+              <a className="landing-ghost-button landing-cta-large" href="#download">
                 <Download size={16} aria-hidden="true" />
                 Download for {platformLabels[platform]}
               </a>
@@ -586,11 +593,15 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
             <h2>Your next idea starts here.</h2>
             <p>Build your knowledge. Connect your thinking. Discover what you can create.</p>
             <div className="landing-final-cta-row">
-              <button type="button" className="landing-primary-button landing-cta-large" onClick={onEnter}>
-                Start Exploring Archeon
+              <button type="button" className="landing-primary-button landing-cta-large" onClick={onGetStarted}>
+                Start your workspace
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
-              <a className="landing-outline-button landing-cta-large" href="#download">
+              <button type="button" className="landing-outline-button landing-cta-large" onClick={onEnter}>
+                <Sparkles size={16} aria-hidden="true" />
+                Try the live demo
+              </button>
+              <a className="landing-ghost-button landing-cta-large" href="#download">
                 <Download size={16} aria-hidden="true" />
                 Download the app
               </a>

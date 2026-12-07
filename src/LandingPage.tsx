@@ -170,7 +170,7 @@ const downloadTargets: Record<Platform, DownloadTarget[]> = {
   linux: [
     { id: "appimage", label: "AppImage", format: "Portable — no install", note: "Runs on most distributions", href: `${releaseBase}/Archeon_0.1.0_amd64.AppImage` },
     { id: "deb", label: "Debian / Ubuntu", format: "Package — .deb", note: "apt-based distributions", href: `${releaseBase}/Archeon_0.1.0_amd64.deb` },
-    { id: "rpm", label: "Fedora / RHEL", format: "Package — .rpm", note: "dnf/yum-based distributions", href: `${releaseBase}/Archeon_0.1.0-1.x86_64.rpm` },
+    { id: "rpm", label: "Fedora / RHEL", format: "Package — .rpm", note: "dnf/yum-based distributions", href: `${releaseBase}/Archeon-0.1.0-1.x86_64.rpm` },
   ],
   unknown: [
     { id: "releases", label: "All downloads", format: "Releases page", note: "Windows, macOS & Linux builds", href: releasesPage },

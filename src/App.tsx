@@ -62,6 +62,9 @@ import { PAGE_COVERS } from "./pageCovers";
 import { SidebarSettingsPopover } from "./SidebarSettingsPopover";
 import { PageLinkPicker, filterLinkPages, type LinkPickerPage } from "./PageLinkPicker";
 import { BrokenLink, brokenLinkKey } from "./BrokenLink";
+import { CommandPanel, type CommandItem } from "./CommandPanel";
+import { ShortcutHelpDialog } from "./ShortcutHelpDialog";
+import { SHORTCUTS, BLOCK_SHORTCUT_KEYS } from "./shortcuts";
 import {
   loadPreferences,
   savePreferences,
@@ -149,6 +152,8 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const [blockMenu, setBlockMenu] = useState<{ index: number; left: number; top: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [commandPanelOpen, setCommandPanelOpen] = useState(false);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [rowMenuPageId, setRowMenuPageId] = useState<string | null>(null);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => {
@@ -299,6 +304,15 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "d") {
           return duplicateCurrentBlock(view);
         }
+        // Mod+Shift+0–3 headings, 7/8/9 lists — Tiptap ships 7/8/9 natively; add the rest.
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && BLOCK_SHORTCUT_KEYS[event.key] !== undefined) {
+          const block = BLOCK_SHORTCUT_KEYS[event.key];
+          if (block !== "ordered" && block !== "bullet" && block !== "checklist") {
+            event.preventDefault();
+            insertBlockRef.current?.(block);
+            return true;
+          }
+        }
         if (event.key === "[" && !event.metaKey && !event.ctrlKey && !event.altKey) {
           const { $from } = view.state.selection;
           if (view.state.selection.empty && $from.parent.isTextblock) {
@@ -448,22 +462,133 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   }, [linkMenuOpen]);
 
   const navigateHomeRef = useRef<() => void>(() => {});
+  const openPageRef = useRef<((id: string) => void) | null>(null);
+  const createPageRef = useRef<(templateId?: string, parentId?: string) => void>(() => {});
+  const insertBlockRef = useRef<((block: string) => void) | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const pageHistoryRef = useRef<{ ids: string[]; index: number }>({ ids: [], index: -1 });
+  const [historyPosition, setHistoryPosition] = useState({ back: 0, forward: 0 });
+  const sidebarOpenRef = useRef(sidebarOpen);
+  sidebarOpenRef.current = sidebarOpen;
+
+  const isTypingTarget = (event: KeyboardEvent) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return false;
+    return (
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.isContentEditable
+    );
+  };
+
+  const goBack = useCallback(() => {
+    const history = pageHistoryRef.current;
+    if (history.index <= 0) return;
+    history.index -= 1;
+    setHistoryPosition({ back: history.index, forward: history.ids.length - 1 - history.index });
+    const id = history.ids[history.index];
+    if (id === "graph") setGraphOpen(true);
+    else if (id) openPageRef.current?.(id);
+  }, []);
+
+  const goForward = useCallback(() => {
+    const history = pageHistoryRef.current;
+    if (history.index >= history.ids.length - 1) return;
+    history.index += 1;
+    setHistoryPosition({ back: history.index, forward: history.ids.length - 1 - history.index });
+    const id = history.ids[history.index];
+    if (id === "graph") setGraphOpen(true);
+    else if (id) openPageRef.current?.(id);
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    // On phone widths the sidebar overlays the page; open it instead of hiding the desktop rail.
+    if (window.matchMedia("(max-width: 760px)").matches) setMobileSidebarOpen((open) => !open);
+    else setSidebarOpen((open) => !open);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey) {
-        if (event.key.toLowerCase() === "k") {
+      const modKey = event.metaKey || event.ctrlKey;
+      const key = event.key;
+      const typing = isTypingTarget(event);
+
+      if (modKey && !event.altKey && !event.shiftKey && key.toLowerCase() === "k") {
+        event.preventDefault();
+        setQuickSwitcherOpen(true);
+        return;
+      }
+      if (modKey && event.shiftKey && !event.altKey && key.toLowerCase() === "p") {
+        event.preventDefault();
+        setCommandPanelOpen(true);
+        return;
+      }
+      if (modKey && event.altKey && !event.shiftKey && key.toLowerCase() === "n") {
+        event.preventDefault();
+        createPageRef.current();
+        return;
+      }
+      if (modKey && !event.shiftKey && !event.altKey && key === "\\") {
+        event.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (modKey && !event.shiftKey && !event.altKey && key === "1") {
+        event.preventDefault();
+        navigateHomeRef.current();
+        return;
+      }
+      if (modKey && !event.shiftKey && !event.altKey && key === "Enter") {
+        event.preventDefault();
+        editor?.chain().focus("start").run();
+        return;
+      }
+      if (modKey && event.altKey && !event.shiftKey && key.toLowerCase() === "c" && !typing) {
+        // Browser-unclaimed outside inputs; in the editor it falls through to Tiptap's code-block shortcut.
+        event.preventDefault();
+        editor?.chain().focus().toggleCodeBlock().run();
+        return;
+      }
+      if (
+        ((event.altKey && !modKey && (key === "ArrowLeft" || key === "ArrowRight")) ||
+          (modKey && !event.altKey && (key === "[" || key === "]"))) &&
+        !typing
+      ) {
+        const back = key === "ArrowLeft" || key === "[";
+        if (pageHistoryRef.current.index > 0 || (!back && pageHistoryRef.current.index < pageHistoryRef.current.ids.length - 1)) {
           event.preventDefault();
-          setQuickSwitcherOpen(true);
-        } else if (event.key === "1") {
-          event.preventDefault();
-          navigateHomeRef.current();
+          if (back) goBack();
+          else goForward();
         }
+        return;
+      }
+      if (event.key === "/" && !modKey && !event.altKey && !typing) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (event.key === "?" && !modKey && !event.altKey && !typing) {
+        event.preventDefault();
+        setShortcutHelpOpen(true);
+        return;
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [editor, goBack, goForward, toggleSidebar]);
+
+  // Sync the history pointer after every navigation.
+  useEffect(() => {
+    const history = pageHistoryRef.current;
+    const entry = graphOpen ? "graph" : activeId ?? null;
+    const current = history.ids[history.index];
+    if (entry === current) return;
+    if (entry === null) return;
+    history.ids = [...history.ids.slice(0, history.index + 1), entry];
+    history.index += 1;
+    setHistoryPosition({ back: history.index, forward: history.ids.length - 1 - history.index });
+  }, [activeId, graphOpen]);
 
   useEffect(
     () => () => {
@@ -489,6 +614,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     },
     [pages, persistPending],
   );
+  openPageRef.current = openPage;
 
   const toggleCollapsed = useCallback((pageId: string) => {
     setCollapsedIds((current) => {
@@ -580,6 +706,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
       setError(reason instanceof Error ? `Couldn't create a page: ${reason.message}` : "Couldn't create a page.");
     }
   };
+  createPageRef.current = createPage;
 
   const updateCollection = async (collection: Collection) => {
     if (!activePage || !activePage.collection) return;
@@ -920,10 +1047,107 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     setSlashQuery("");
     setSlashIndex(0);
   };
+  insertBlockRef.current = insertBlock;
 
   const activeDescendantIds = activePage ? getDescendantIds(activePage.id, pages) : new Set<string>();
   const livePages = useMemo(() => pages.filter((page) => !page.archivedAt), [pages]);
   const archivedPages = useMemo(() => pages.filter((page) => Boolean(page.archivedAt)), [pages]);
+  const commandList: CommandItem[] = useMemo(() => {
+    const items: CommandItem[] = [
+      {
+        id: "find-page",
+        label: "Find a page",
+        keywords: "search switcher open page find",
+        shortcut: SHORTCUTS.findPage,
+        Icon: Search,
+        run: () => setQuickSwitcherOpen(true),
+      },
+      {
+        id: "new-page",
+        label: "Create a new page",
+        keywords: "new create page add note",
+        shortcut: SHORTCUTS.newPage,
+        Icon: FilePlus2,
+        run: () => createPageRef.current?.(),
+      },
+      {
+        id: "go-home",
+        label: "Go to Home",
+        keywords: "home dashboard start",
+        shortcut: SHORTCUTS.goHome,
+        Icon: Home,
+        run: () => navigateHomeRef.current?.(),
+      },
+      {
+        id: "go-back",
+        label: "Go back",
+        keywords: "history back previous navigate",
+        shortcut: SHORTCUTS.back,
+        Icon: ArrowLeft,
+        run: () => goBack(),
+      },
+      {
+        id: "go-forward",
+        label: "Go forward",
+        keywords: "history forward next navigate",
+        shortcut: SHORTCUTS.forward,
+        Icon: ChevronRight,
+        run: () => goForward(),
+      },
+      {
+        id: "toggle-sidebar",
+        label: sidebarOpen ? "Hide sidebar" : "Show sidebar",
+        keywords: "sidebar toggle collapse expand panels",
+        shortcut: SHORTCUTS.toggleSidebar,
+        Icon: PanelLeftClose,
+        run: () => toggleSidebar(),
+      },
+      {
+        id: "open-graph",
+        label: graphOpen ? "Leave graph view" : "Open graph view",
+        keywords: "graph view connections links network",
+        Icon: GitFork,
+        run: () => setGraphOpen((open) => !open),
+      },
+      {
+        id: "show-archived",
+        label: showArchived ? "Hide archived pages" : "Show archived pages",
+        keywords: "archive archived show hide pages",
+        Icon: Archive,
+        run: () => setShowArchived((show) => !show),
+      },
+      {
+        id: "focus-editor",
+        label: "Focus editor",
+        keywords: "focus editor cursor write text",
+        shortcut: SHORTCUTS.focusEditor,
+        Icon: FileText,
+        run: () => editor?.chain().focus("start").run(),
+      },
+      {
+        id: "theme-light",
+        label: "Switch to light theme",
+        keywords: "theme light mode color appearance",
+        Icon: Sun,
+        run: () => onChangeThemeMode("light"),
+      },
+      {
+        id: "theme-dark",
+        label: "Switch to dark theme",
+        keywords: "theme dark mode color appearance",
+        Icon: Moon,
+        run: () => onChangeThemeMode("dark"),
+      },
+      {
+        id: "theme-system",
+        label: "Use system theme",
+        keywords: "theme system auto mode color appearance",
+        Icon: Monitor,
+        run: () => onChangeThemeMode("system"),
+      },
+    ];
+    return items;
+  }, [sidebarOpen, graphOpen, showArchived, editor, goBack, goForward, toggleSidebar, onChangeThemeMode]);
   const linkPickerPages: LinkPickerPage[] = useMemo(
     () =>
       activePage
@@ -1030,7 +1254,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
             type="button"
             className="icon-button sidebar-collapse-button"
             aria-label="Collapse sidebar"
-            title="Collapse sidebar"
+            title={`Collapse sidebar (${SHORTCUTS.toggleSidebar})`}
             onClick={() => setSidebarOpen(false)}
           >
             <PanelLeftClose size={16} />
@@ -1080,6 +1304,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           <label className="search-field">
             <Search size={14} />
             <input
+              ref={searchInputRef}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Find a page"
@@ -1113,7 +1338,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
               <Fragment key="pages">
                 <div className="section-heading">
                   <span>{showArchived ? "ARCHIVED PAGES" : "YOUR PAGES"}</span>
-                  <button type="button" className="icon-button add-page-icon" onClick={() => setTemplateMenuOpen((open) => !open)} aria-label="Create a new page" title="New page" aria-expanded={templateMenuOpen}>
+                  <button type="button" className="icon-button add-page-icon" onClick={() => setTemplateMenuOpen((open) => !open)} aria-label="Create a new page" title={`New page (${SHORTCUTS.newPage})`} aria-expanded={templateMenuOpen}>
                     <Plus size={15} />
                   </button>
                 </div>
@@ -1316,15 +1541,47 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
             )}
           </div>
           <div className="topbar-right">
+            <div className="history-buttons" role="group" aria-label="Navigate pages">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Go back"
+                title={`Go back (${SHORTCUTS.back})`}
+                disabled={historyPosition.back === 0}
+                onClick={goBack}
+              >
+                <ArrowLeft size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Go forward"
+                title={`Go forward (${SHORTCUTS.forward})`}
+                disabled={historyPosition.forward === 0}
+                onClick={goForward}
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
             <button
               type="button"
               className="icon-button theme-toggle quick-switcher-button"
               aria-label="Find a page (Ctrl or Command K)"
-              title="Find a page (Ctrl/⌘ K)"
+              title={`Find a page (${SHORTCUTS.findPage})`}
               onClick={() => setQuickSwitcherOpen(true)}
             >
               <Search size={15} />
-              <span className="quick-switcher-hint">⌘K</span>
+              <span className="quick-switcher-hint">{SHORTCUTS.findPage}</span>
+            </button>
+            <button
+              type="button"
+              className="icon-button theme-toggle quick-switcher-button"
+              aria-label="Command panel (Ctrl, Shift and P)"
+              title={`Command panel (${SHORTCUTS.commandPanel})`}
+              onClick={() => setCommandPanelOpen(true)}
+            >
+              <Command size={15} />
+              <span className="quick-switcher-hint">{SHORTCUTS.commandPanel}</span>
             </button>
             <div className={`save-status ${saving ? "save-status-saving" : ""}`} role="status">
               {saving ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}
@@ -1385,6 +1642,13 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                 <div className="user-popover" role="menu">
                   <div className="user-popover-name">{userName || "Local workspace"}</div>
                   <div className="user-popover-hint">Private on this device</div>
+                  <button type="button" role="menuitem" className="user-popover-link" onClick={() => {
+                    setUserMenuOpen(false);
+                    setShortcutHelpOpen(true);
+                  }}>
+                    <Command size={13} /> Keyboard shortcuts
+                    <span className="user-popover-keys">{SHORTCUTS.shortcutHelp}</span>
+                  </button>
                   <button type="button" role="menuitem" className="user-popover-link" onClick={() => {
                     setUserMenuOpen(false);
                     onSignOut();
@@ -1855,6 +2119,17 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           onClose={() => setQuickSwitcherOpen(false)}
         />
       )}
+      {commandPanelOpen && (
+        <CommandPanel
+          commands={commandList}
+          onOpenShortcuts={() => {
+            setCommandPanelOpen(false);
+            setShortcutHelpOpen(true);
+          }}
+          onClose={() => setCommandPanelOpen(false)}
+        />
+      )}
+      {shortcutHelpOpen && <ShortcutHelpDialog onClose={() => setShortcutHelpOpen(false)} />}
     </div>
   );
 }

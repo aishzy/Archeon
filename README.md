@@ -160,6 +160,33 @@ prototype; neither are cloud sync, multi-user collaboration, or full spreadsheet
 and calendar features. Clearing this site's browser data also clears its
 workspace and local account.
 
+## Keyboard shortcuts
+
+Shortcuts use Cmd on macOS and Ctrl on Windows/Linux. Press `?` (or open the
+account menu) to see the full list in-app; `Ctrl+Shift+P` opens the command
+panel.
+
+| Action | Shortcut |
+| --- | --- |
+| Find a page | Ctrl/⌘ K |
+| Command panel | Ctrl/⌘ Shift P |
+| New page | Ctrl/⌘ Alt N |
+| Show or hide sidebar | Ctrl/⌘ \ |
+| Go to home | Ctrl/⌘ 1 |
+| Go back / forward | Alt ← / Alt → (or Ctrl/⌘ [ / ]) |
+| Focus page search | / |
+| Focus the editor | Ctrl/⌘ Enter |
+| Keyboard shortcuts | ? |
+| Open the slash menu | / (in the editor) |
+| Link to a page | [[ (in the editor) |
+| Text / Heading 1–3 | Ctrl/⌘ Shift 0 / 1 / 2 / 3 |
+| Bulleted / numbered list / checklist | Ctrl/⌘ Shift 8 / 7 / 9 |
+| Code block | Ctrl/⌘ Alt C |
+| Move block up / down | Ctrl/⌘ Shift ↑ / ↓ |
+| Duplicate block | Ctrl/⌘ Shift D |
+| Delete block | Ctrl/⌘ Shift Backspace |
+| Bold / italic / inline code | Ctrl/⌘ B / I / E |
+
 ## Credits
 
 The landing page background is adapted from a photo by Veli Batuhan Aytac on

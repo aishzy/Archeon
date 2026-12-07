@@ -82,14 +82,16 @@ function Root() {
   }, []);
 
   const completeOnboarding = useCallback(async (mode: "fresh" | "sample") => {
-    saveWorkspaceState({ mode, startedAt: Date.now() });
-    setWorkspaceMode(mode);
-    setView("app");
+    // Reset the database BEFORE entering the app, so the workspace loads
+    // exactly what was chosen — never a leftover from an earlier session.
     try {
       await setupWorkspaceDatabase(mode);
     } catch {
       // Seeding is best-effort; the workspace still opens (possibly empty).
     }
+    saveWorkspaceState({ mode, startedAt: Date.now() });
+    setWorkspaceMode(mode);
+    setView("app");
   }, []);
 
   if (view === "landing") {
@@ -187,7 +189,7 @@ function OnboardingScreen({ theme, onChoose, onBack }: OnboardingScreenProps) {
               <span className="onboarding-option-icon"><HardDrive size={18} aria-hidden="true" /></span>
               <span className="onboarding-option-copy">
                 <strong>Start fresh</strong>
-                <span>An empty workspace with a single Home page. Clean slate, your own ideas.</span>
+                <span>An empty workspace, no pages to start. Home is always one click away. Clean slate, your own ideas.</span>
               </span>
             </button>
             <button type="button" className="onboarding-option" onClick={() => onChoose("sample")}>

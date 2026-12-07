@@ -106,6 +106,17 @@ function greetingForTime(hour: number) {
   return "Good evening";
 }
 
+function relativeTime(timestamp: number) {
+  const minutes = Math.round((Date.now() - timestamp) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 function localDateValue(date = new Date()) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
@@ -427,7 +438,8 @@ function App({
           const storedPages = await db.pages.orderBy("order").toArray();
           if (!cancelled) {
             setPages(storedPages);
-            setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
+            // Fresh workspaces land on Home (no active page).
+            setActiveId(storedPages.length > 0 ? storedPages.find((page) => !page.archivedAt)?.id ?? null : null);
             setError(null);
           }
         }
@@ -453,19 +465,16 @@ function App({
     // Always targets the real workspace database, even when called from the
     // demo — this is the moment the user leaves the demo behind.
     if (demoActive) await clearDemoDatabase();
-    onWorkspaceModeChange(choice);
     try {
       await setupWorkspaceDatabase(choice);
-      const storedPages = await database.pages.orderBy("order").toArray();
-      setPages(storedPages);
-      setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? `We couldn't set up your workspace: ${reason.message}`
-          : "We couldn't set up your workspace.",
-      );
+    } catch {
+      // Best-effort reset; the workspace still opens.
     }
+    onWorkspaceModeChange(choice);
+    const storedPages = await database.pages.orderBy("order").toArray();
+    setPages(storedPages);
+    // Fresh = no pages yet, so this lands on Home (null); sample opens its first page.
+    setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
   }, [onWorkspaceModeChange, demoActive]);
 
   /** Leave the demo and set up a real workspace (fresh or with samples). */
@@ -564,6 +573,7 @@ function App({
     setHistoryPosition({ back: history.index, forward: history.ids.length - 1 - history.index });
     const id = history.ids[history.index];
     if (id === "graph") setGraphOpen(true);
+    else if (id === "home") navigateHomeRef.current();
     else if (id) openPageRef.current?.(id);
   }, []);
 
@@ -574,6 +584,7 @@ function App({
     setHistoryPosition({ back: history.index, forward: history.ids.length - 1 - history.index });
     const id = history.ids[history.index];
     if (id === "graph") setGraphOpen(true);
+    else if (id === "home") navigateHomeRef.current();
     else if (id) openPageRef.current?.(id);
   }, []);
 
@@ -686,13 +697,13 @@ function App({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editor, goBack, goForward, toggleSidebar]);
 
-  // Sync the history pointer after every navigation.
+  // Sync the history pointer after every navigation. Home (no active page) is
+  // tracked as the "home" entry so back/forward can return to it.
   useEffect(() => {
     const history = pageHistoryRef.current;
-    const entry = graphOpen ? "graph" : activeId ?? null;
+    const entry = graphOpen ? "graph" : activeId ?? "home";
     const current = history.ids[history.index];
     if (entry === current) return;
-    if (entry === null) return;
     history.ids = [...history.ids.slice(0, history.index + 1), entry];
     history.index += 1;
     setHistoryPosition({ back: history.index, forward: history.ids.length - 1 - history.index });
@@ -774,7 +785,7 @@ function App({
     // in backlinks and the graph view from the moment it is created.
     if (parentId) {
       const parent = pages.find((item) => item.id === parentId);
-      if (parent && parent.id !== "home") {
+      if (parent) {
         const parentTitle = (parent.title || "Untitled")
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
@@ -1092,6 +1103,7 @@ function App({
       const orderedRemaining = remaining.sort((a, b) => a.order - b.order);
       setPages(orderedRemaining);
       if (activeId === page.id) {
+        // Last page deleted → land on Home; otherwise open the next page.
         setActiveId(orderedRemaining.find((item) => !item.archivedAt)?.id ?? null);
         setGraphOpen(false);
       }
@@ -1240,9 +1252,8 @@ function App({
     setGraphOpen(false);
     setShowArchived(false);
     setMobileSidebarOpen(false);
-    const homePage = livePages.find((page) => page.id === "home") ?? livePages[0];
-    if (homePage) openPage(homePage.id);
-    else void createPage();
+    // Home is a built-in view, not a seeded page — leave no page active.
+    setActiveId(null);
   };
   navigateHomeRef.current = navigateHome;
 
@@ -1551,16 +1562,27 @@ function App({
     return trail;
   }, [activePage, livePages]);
   const recentPages = [...livePages]
-    .filter((page) => page.id !== activePage?.id && page.id !== "home")
+    .filter((page) => page.id !== activePage?.id)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 3);
   const backlinks = activePage
     ? pages.filter((page) => page.id !== activePage.id && page.links.includes(activePage.id))
     : [];
   const openTasks = useMemo(() => {
-    if (!activePage) return 0;
-    return countOpenTasks(activePage.content);
-  }, [activePage]);
+    // Home aggregates open tasks across the whole workspace.
+    return livePages.reduce((total, page) => total + countOpenTasks(page.content), 0);
+  }, [livePages]);
+  const totalLinks = livePages.reduce(
+    (total, page) => total + page.links.filter((link) => livePages.some((item) => item.id === link)).length,
+    0,
+  );
+  // Template picks for the Home view: blank first, then the most useful shapes.
+  const homeTemplates = ["blank", "notes", "tasks", "journal", "tracker"].map((id) => {
+    const template = pageTemplates.find((item) => item.id === id) ?? pageTemplates[0];
+    const meta = templateMeta.find((item) => item.id === template.id) ?? templateMeta[0];
+    return { id: template.id, meta };
+  });
+  const homeRecentPages = [...livePages].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
 
   if (loading) {
     return (
@@ -1613,7 +1635,7 @@ function App({
         <div className="sidebar-actions">
           <button
             type="button"
-            className={`nav-item ${!graphOpen && activeId === "home" ? "nav-item-active" : ""}`}
+            className={`nav-item ${!graphOpen && !showArchived && activeId === null ? "nav-item-active" : ""}`}
             onClick={navigateHome}
           >
             <Home size={15} strokeWidth={1.8} />
@@ -1921,7 +1943,7 @@ function App({
                 </span>
               </>
             ) : (
-              <span className="breadcrumb-current">Untitled</span>
+              <span className="breadcrumb-current">Home</span>
             )}
           </div>
           <div className="topbar-right">
@@ -2123,10 +2145,86 @@ function App({
           <KnowledgeGraph pages={livePages} onOpenPage={openPage} onPositionChange={saveGraphPosition} activeId={activeId} theme={theme} />
         ) : !activePage ? (
           <main className="no-page-state">
-            <div className="empty-icon"><FileText size={21} /></div>
-            <h1>No pages yet</h1>
-            <p>Create a page to start collecting your thoughts.</p>
-            <button type="button" className="primary-button" onClick={() => void createPage()}><Plus size={15} /> Create a page</button>
+            <div className="welcome-panel">
+              <div className="welcome-copy">
+                <div className="welcome-kicker"><Sparkles size={13} /> YOUR SPACE TO THINK</div>
+                <h1>{greetingForTime(new Date().getHours())}{profile.displayName ? `, ${profile.displayName}` : ""}.</h1>
+                <p>A little room for everything on your mind.</p>
+              </div>
+              <div className="welcome-illustration" aria-hidden="true">
+                <div className="orbit orbit-one" />
+                <div className="orbit orbit-two" />
+                <div className="orbit-core"><span /></div>
+                <span className="orbit-spark spark-one">✳</span>
+                <span className="orbit-spark spark-two">✳</span>
+              </div>
+            </div>
+            <section className="home-cards" aria-label="Workspace overview">
+              <div className="home-card tasks-card">
+                <div className="card-icon task-card-icon"><Check size={15} /></div>
+                <div className="card-copy">
+                  <span className="card-label">ON YOUR LIST</span>
+                  <span className="card-value">{openTasks} {openTasks === 1 ? "small thing" : "small things"}</span>
+                </div>
+                <span className="card-decoration">↗</span>
+              </div>
+              <div className="home-card pages-card">
+                <div className="card-icon pages-card-icon"><FileText size={15} /></div>
+                <div className="card-copy">
+                  <span className="card-label">YOUR COLLECTION</span>
+                  <span className="card-value">{livePages.length} {livePages.length === 1 ? "page" : "pages"} so far</span>
+                </div>
+                <button type="button" className="card-decoration card-add" onClick={() => void createPage()} aria-label="Create a page"><Plus size={15} /></button>
+              </div>
+              <button type="button" className="home-card links-card" onClick={() => { setGraphOpen(true); setMobileSidebarOpen(false); }}>
+                <div className="card-icon links-card-icon"><GitFork size={15} /></div>
+                <div className="card-copy">
+                  <span className="card-label">THREADS CONNECTED</span>
+                  <span className="card-value">{totalLinks} {totalLinks === 1 ? "link" : "links"}</span>
+                </div>
+                <span className="card-decoration">↗</span>
+              </button>
+            </section>
+            {livePages.length === 0 ? (
+              <section className="home-empty" aria-label="Get started">
+                <h1 className="empty-heading">Start with one page.</h1>
+                <p className="empty-copy">Everything in Archeon begins as a single thought. Pick a shape for it.</p>
+                <div className="home-templates">
+                  {homeTemplates.map((template) => (
+                    <button type="button" key={template.id} className="home-template" onClick={() => void createPage(template.id)}>
+                      <span className="home-template-icon"><TemplateIcon icon={template.meta.icon} size={16} /></span>
+                      <span className="home-template-copy">
+                        <strong>{template.meta.title}</strong>
+                        <span>{template.meta.description}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <section className="recent-section home-recents" aria-label="Recently edited">
+                <div className="recent-heading"><span>PICK UP A THREAD</span><span className="recent-heading-line" /></div>
+                <div className="recent-list">
+                  {homeRecentPages.map((page) => (
+                    <button type="button" key={page.id} className="recent-page" onClick={() => openPage(page.id)}>
+                      <span className="recent-page-icon"><FileText size={15} /></span>
+                      <span className="recent-page-name">{page.title || "Untitled"}</span>
+                      <span className="recent-page-meta">{relativeTime(page.updatedAt)}</span>
+                      <ArrowLeft size={14} className="recent-arrow" />
+                    </button>
+                  ))}
+                </div>
+                <div className="home-new-row">
+                  <span className="home-new-label">Start something new</span>
+                  {homeTemplates.slice(1).map((template) => (
+                    <button type="button" key={template.id} className="home-new-chip" onClick={() => void createPage(template.id)}>
+                      <TemplateIcon icon={template.meta.icon} size={13} />
+                      <span>{template.meta.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
           </main>
         ) : (
           <main
@@ -2138,46 +2236,9 @@ function App({
               {activePage.cover && (
                 <div className={`page-cover cover-${activePage.cover}`} role="img" aria-label="Page cover" />
               )}
-              {activePage.id === "home" && (
-                <section className="welcome-panel">
-                  <div className="welcome-copy">
-                    <div className="welcome-kicker"><Sparkles size={13} /> YOUR SPACE TO THINK</div>
-                    <h1>{greetingForTime(new Date().getHours())}{profile.displayName ? `, ${profile.displayName}` : ""}.</h1>
-                    <p>A little room for everything on your mind.</p>
-                  </div>
-                  <div className="welcome-illustration" aria-hidden="true">
-                    <div className="orbit orbit-one" />
-                    <div className="orbit orbit-two" />
-                    <div className="orbit-core"><span /></div>
-                    <span className="orbit-spark spark-one">✳</span>
-                    <span className="orbit-spark spark-two">✳</span>
-                  </div>
-                </section>
-              )}
-
-              {activePage.id === "home" && (
-                <section className="home-cards" aria-label="Workspace overview">
-                  <div className="home-card tasks-card">
-                    <div className="card-icon task-card-icon"><Check size={15} /></div>
-                    <div className="card-copy">
-                      <span className="card-label">ON YOUR LIST</span>
-                      <span className="card-value">{openTasks} {openTasks === 1 ? "small thing" : "small things"}</span>
-                    </div>
-                    <span className="card-decoration">↗</span>
-                  </div>
-                  <div className="home-card pages-card">
-                    <div className="card-icon pages-card-icon"><FileText size={15} /></div>
-                    <div className="card-copy">
-                      <span className="card-label">YOUR COLLECTION</span>
-                      <span className="card-value">{livePages.length} {livePages.length === 1 ? "page" : "pages"} so far</span>
-                    </div>
-                    <button type="button" className="card-decoration card-add" onClick={() => void createPage()} aria-label="Create a page"><Plus size={15} /></button>
-                  </div>
-                </section>
-              )}
 
               <div className="document-header">
-                <div className="document-icon">{activePage.id === "home" ? <span>⌂</span> : <FileText size={21} strokeWidth={1.5} />}</div>
+                <div className="document-icon"><FileText size={21} strokeWidth={1.5} /></div>
                 <button
                   type="button"
                   className="page-icon-button"
@@ -2548,7 +2609,7 @@ function App({
                 ) : <p className="backlinks-empty">No pages link here yet.</p>}
               </section>
 
-              {activePage.id === "home" && (
+              {recentPages.length > 0 && (
                 <section className="recent-section">
                   <div className="recent-heading"><span>PICK UP A THREAD</span><span className="recent-heading-line" /></div>
                   <div className="recent-list">

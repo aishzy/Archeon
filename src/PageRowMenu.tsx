@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Archive, ArrowRight, Copy, CornerLeftUp, CornerLeftDown, Star, Trash2 } from "lucide-react";
 import type { Page } from "./database";
 
 interface PageRowMenuProps {
   page: Page;
+  anchor: HTMLElement | null;
   moveTargets: { id: string; label: string }[];
   onRename: (page: Page, title: string) => void;
   onDuplicate: (page: Page) => void;
@@ -19,6 +21,7 @@ interface PageRowMenuProps {
 
 export function PageRowMenu({
   page,
+  anchor,
   moveTargets,
   onRename,
   onDuplicate,
@@ -32,21 +35,30 @@ export function PageRowMenu({
   onClose,
 }: PageRowMenuProps) {
   const [renaming, setRenaming] = useState(false);
-  const [flipUp, setFlipUp] = useState(false);
   const [draftTitle, setDraftTitle] = useState(page.title || "");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [style, setStyle] = useState<{ top: number; left: number; maxHeight: number; flip: boolean } | null>(null);
 
-  // Flip the menu above the row when it would overflow its scroll container or the viewport.
-  useEffect(() => {
+  // Anchor the portal-rendered menu to its trigger button, flipping/clamping to the viewport.
+  useLayoutEffect(() => {
     const menu = menuRef.current;
-    if (!menu) return;
-    const bounds = menu.getBoundingClientRect();
-    const scroller = menu.closest(".page-list") ?? null;
-    const scrollerRect = scroller?.getBoundingClientRect();
-    const limit = scrollerRect ? Math.min(scrollerRect.bottom, window.innerHeight) : window.innerHeight;
-    if (bounds.bottom > limit) setFlipUp(true);
-  }, []);
+    if (!menu || !anchor) return;
+    const anchorRect = anchor.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const margin = 8;
+    const spaceBelow = window.innerHeight - anchorRect.bottom - margin;
+    const spaceAbove = anchorRect.top - margin;
+    const flip = spaceBelow < menuRect.height && spaceAbove > spaceBelow;
+    const availableSpace = Math.max(160, flip ? spaceAbove : spaceBelow);
+    const left = Math.max(margin, Math.min(anchorRect.right - menuRect.width, window.innerWidth - menuRect.width - margin));
+    setStyle({
+      top: flip ? Math.max(margin, anchorRect.top - menuRect.height) : anchorRect.bottom + 2,
+      left,
+      maxHeight: availableSpace,
+      flip,
+    });
+  }, [anchor]);
 
   useEffect(() => {
     if (renaming) inputRef.current?.focus();
@@ -73,12 +85,17 @@ export function PageRowMenu({
     setRenaming(false);
   };
 
-  return (
+  const menu = (
     <div
-      className={`page-row-menu${flipUp ? " page-row-menu-flip" : ""}`}
+      className={`page-row-menu${style?.flip ? " page-row-menu-flip" : ""}`}
       role="menu"
       aria-label={`${page.title || "Untitled"} actions`}
       ref={menuRef}
+      style={
+        style
+          ? { position: "fixed", top: style.top, left: style.left, maxHeight: style.maxHeight, overflowY: "auto", visibility: "visible" }
+          : { position: "fixed", visibility: "hidden" }
+      }
     >
       {renaming ? (
         <div className="page-rename-field">
@@ -156,4 +173,5 @@ export function PageRowMenu({
       )}
     </div>
   );
+  return createPortal(menu, document.body);
 }

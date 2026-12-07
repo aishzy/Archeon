@@ -1938,11 +1938,9 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 .page-row-has-add-child .page-nav-item { padding-right: 48px; }
 
 /* --- Page row context menu (⋯) --- */
+/* Rendered via portal on document.body with fixed positioning + inline placement. */
 .page-row-menu {
-  position: absolute;
-  top: 0;
-  right: 3px;
-  z-index: 30;
+  z-index: 200;
   display: grid;
   min-width: 176px;
   gap: 1px;
@@ -1955,8 +1953,6 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
   animation: menu-pop 120ms ease-out;
 }
 .page-row-menu-flip {
-  top: auto;
-  bottom: 0;
   transform-origin: bottom right;
   animation-name: menu-pop-up;
 }

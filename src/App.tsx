@@ -159,6 +159,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const [commandPanelOpen, setCommandPanelOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [rowMenuPageId, setRowMenuPageId] = useState<string | null>(null);
+  const [rowMenuAnchor, setRowMenuAnchor] = useState<HTMLElement | null>(null);
   const [markdownImport, setMarkdownImport] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
   const [importFileInputOpen, setImportFileInputOpen] = useState(false);
   const markdownImportTimer = useRef<number | null>(null);
@@ -1650,6 +1651,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                           title="More actions"
                           onClick={(event) => {
                             event.stopPropagation();
+                            setRowMenuAnchor(event.currentTarget as HTMLElement);
                             setRowMenuPageId((current) => (current === page.id ? null : page.id));
                           }}
                         >
@@ -1658,6 +1660,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                         {rowMenuPageId === page.id && (
                           <PageRowMenu
                             page={page}
+                            anchor={rowMenuAnchor}
                             moveTargets={livePages
                               .filter((item) => item.id !== page.id && !getDescendantIds(page.id, pages).has(item.id))
                               .sort((a, b) => a.order - b.order)

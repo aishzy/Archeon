@@ -142,6 +142,11 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = Number(localStorage.getItem("archeon.sidebarWidth"));
+    return saved >= 210 && saved <= 420 ? saved : 252;
+  });
+  const [sidebarResizing, setSidebarResizing] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -524,6 +529,39 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     if (window.matchMedia("(max-width: 760px)").matches) setMobileSidebarOpen((open) => !open);
     else setSidebarOpen((open) => !open);
   }, []);
+
+  const onSidebarResizeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (window.matchMedia("(max-width: 760px)").matches) return;
+    event.preventDefault();
+    setSidebarResizing(true);
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.min(420, Math.max(210, startWidth + moveEvent.clientX - startX));
+      setSidebarWidth(next);
+    };
+    const onUp = () => {
+      setSidebarResizing(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      try {
+        localStorage.setItem("archeon.sidebarWidth", String(Math.round(startWidth)));
+      } catch {
+        // localStorage unavailable; width just won't persist
+      }
+      // Persist the final width from the latest state
+      setSidebarWidth((finalWidth) => {
+        try {
+          localStorage.setItem("archeon.sidebarWidth", String(Math.round(finalWidth)));
+        } catch {
+          // ignore
+        }
+        return finalWidth;
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, [sidebarWidth]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1481,7 +1519,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   }
 
   return (
-    <div className={`app-shell ${!sidebarOpen ? "sidebar-collapsed" : ""}`}>
+    <div className={`app-shell ${!sidebarOpen ? "sidebar-collapsed" : ""} ${sidebarResizing ? "sidebar-resizing" : ""}`}>
       {mobileSidebarOpen && (
         <button
           type="button"
@@ -1490,7 +1528,10 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           onClick={() => setMobileSidebarOpen(false)}
         />
       )}
-      <aside className={`sidebar ${mobileSidebarOpen ? "mobile-open" : ""}`}>
+      <aside
+        className={`sidebar ${mobileSidebarOpen ? "mobile-open" : ""}`}
+        style={!window.matchMedia("(max-width: 760px)").matches && sidebarOpen ? { width: sidebarWidth, flexBasis: sidebarWidth } : undefined}
+      >
         <div className="sidebar-top">
           <button type="button" className="brand-button" onClick={navigateHome} aria-label="Archeon home">
             <span className="brand-mark"><span /></span>
@@ -1769,6 +1810,30 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
             )}
           </div>
         </div>
+        <div
+          className="sidebar-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          tabIndex={0}
+          title="Drag to resize sidebar"
+          onPointerDown={onSidebarResizeStart}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              const delta = event.key === "ArrowLeft" ? -14 : 14;
+              setSidebarWidth((w) => {
+                const next = Math.min(420, Math.max(210, w + delta));
+                try {
+                  localStorage.setItem("archeon.sidebarWidth", String(next));
+                } catch {
+                  // ignore
+                }
+                return next;
+              });
+            }
+          }}
+        />
       </aside>
 
       <section className="workspace">

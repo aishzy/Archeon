@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ArrowLeft, BookOpen, HardDrive, ShieldCheck } from "lucide-react";
 import App from "./App";
 import AuthPage, { type AuthMode } from "./AuthPage";
@@ -50,6 +50,12 @@ function Root() {
     setTheme(systemTheme());
     return () => media.removeEventListener("change", onChange);
   }, [themeMode]);
+
+  // Keep the DOM attribute in sync for every view, so the landing, auth, and
+  // onboarding screens pick up the same light/dark styling as the workspace.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const changeThemeMode = useCallback((mode: ThemeMode) => {
     setThemeMode(mode);
@@ -125,6 +131,7 @@ function Root() {
   if (view === "onboard") {
     return (
       <OnboardingScreen
+        theme={theme}
         onChoose={completeOnboarding}
         onBack={() => setView("landing")}
       />
@@ -153,14 +160,15 @@ function Root() {
 }
 
 interface OnboardingScreenProps {
+  theme: "light" | "dark";
   onChoose: (mode: "fresh" | "sample") => void;
   onBack: () => void;
 }
 
-function OnboardingScreen({ onChoose, onBack }: OnboardingScreenProps) {
+function OnboardingScreen({ theme, onChoose, onBack }: OnboardingScreenProps) {
   return (
     <div className="auth-page">
-      <Bands className="landing-bg" animated />
+      <Bands className="landing-bg" animated theme={theme} />
       <div className="auth-shell" role="main">
         <button type="button" className="auth-back-button" onClick={onBack}>
           <ArrowLeft size={15} aria-hidden="true" />

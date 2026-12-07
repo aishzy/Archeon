@@ -3,36 +3,47 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Archive,
+  CalendarDays,
   Check,
   ChevronDown,
+  ChevronRight,
   Command,
+  Copy,
   FilePlus2,
   FileText,
   GitFork,
   Home,
   Link2,
+  List,
+  ListOrdered,
   LoaderCircle,
   Menu,
+  Minus,
   MoreHorizontal,
   Moon,
   PanelLeftClose,
   Plus,
+  Quote,
   Search,
   Sparkles,
+  Star,
   Sun,
+  Table2,
   Trash2,
   X,
 } from "lucide-react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import Document from "@tiptap/extension-document";
-import Heading from "@tiptap/extension-heading";
 import Link from "@tiptap/extension-link";
-import Paragraph from "@tiptap/extension-paragraph";
+import StarterKit from "@tiptap/starter-kit";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
-import Text from "@tiptap/extension-text";
 import { database, starterPages, type Page } from "./database";
 import KnowledgeGraph from "./KnowledgeGraph";
+import { PageDate } from "./PageDate";
+import { pageTemplates } from "./pageTemplates";
+import { deleteCurrentBlock, moveCurrentBlock } from "./blockCommands";
 
 type Theme = "light" | "dark";
 
@@ -59,9 +70,35 @@ function greetingForTime(hour: number) {
   return "Good evening";
 }
 
+function localDateValue(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function countOpenTasks(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
   return document.querySelectorAll('ul[data-type="taskList"] li[data-checked="false"]').length;
+}
+
+function getPlainText(html: string) {
+  return new DOMParser().parseFromString(html, "text/html").body.textContent?.toLowerCase() ?? "";
+}
+
+function getDescendantIds(parentId: string, pages: Page[]) {
+  const descendants = new Set<string>();
+  const pending = [parentId];
+  while (pending.length) {
+    const currentId = pending.pop();
+    if (!currentId) continue;
+    for (const page of pages) {
+      if (page.parentId === currentId && !descendants.has(page.id)) {
+        descendants.add(page.id);
+        pending.push(page.id);
+      }
+    }
+  }
+  return descendants;
 }
 
 function App() {
@@ -74,9 +111,12 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [search, setSearch] = useState("");
   const [linkMenuOpen, setLinkMenuOpen] = useState(false);
   const [pageMenuOpen, setPageMenuOpen] = useState(false);
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [title, setTitle] = useState("");
   const activeIdRef = useRef<string | null>(null);
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
@@ -94,7 +134,7 @@ function App() {
 
   const persistPending = useCallback(async () => {
     const pending = pendingRef.current;
-    if (!pending) return;
+    if (!pending) return true;
     pendingRef.current = null;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     const links = extractPageLinks(pending.html);
@@ -112,21 +152,28 @@ function App() {
       );
       setError(null);
       setSaving(false);
+      return true;
     } catch (reason) {
       pendingRef.current = pending;
       setSaving(false);
       setError(reason instanceof Error ? `Couldn't save this page: ${reason.message}` : "Couldn't save this page.");
+      return false;
     }
   }, []);
 
   const editor = useEditor({
     extensions: [
-      Document,
-      Paragraph,
-      Text,
-      Heading.configure({ levels: [1, 2, 3] }),
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+        link: false,
+      }),
       TaskList,
       TaskItem.configure({ nested: false }),
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      PageDate,
       Link.configure({
         openOnClick: false,
         autolink: false,
@@ -138,6 +185,29 @@ function App() {
       attributes: {
         "aria-label": "Page content",
         class: "tiptap-content",
+      },
+      handleKeyDown: (view, event) => {
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === "ArrowUp") {
+          return moveCurrentBlock(view, -1);
+        }
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === "ArrowDown") {
+          return moveCurrentBlock(view, 1);
+        }
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === "Backspace") {
+          return deleteCurrentBlock(view);
+        }
+        if (event.key === "/" && !event.shiftKey && view.state.selection.empty) {
+          const { $from } = view.state.selection;
+          if ($from.parent.isTextblock && $from.parent.textContent.length === 0) {
+            setSlashMenuOpen(true);
+            return true;
+          }
+        }
+        if (event.key === "Escape" && slashMenuOpen) {
+          setSlashMenuOpen(false);
+          return true;
+        }
+        return false;
       },
     },
     onUpdate: ({ editor: currentEditor }) => {
@@ -166,7 +236,7 @@ function App() {
         });
         if (!cancelled) {
           setPages(storedPages);
-          setActiveId(storedPages[0]?.id ?? null);
+          setActiveId(storedPages.find((page) => !page.archivedAt)?.id ?? null);
           setError(null);
         }
       } catch (reason) {
@@ -213,33 +283,40 @@ function App() {
         setMobileSidebarOpen(false);
         return;
       }
-      void persistPending().then(() => {
+      void persistPending().then((saved) => {
+        if (!saved) return;
         setActiveId(id);
+        setShowArchived(Boolean(pages.find((page) => page.id === id)?.archivedAt));
         setGraphOpen(false);
         setMobileSidebarOpen(false);
       });
     },
-    [persistPending],
+    [pages, persistPending],
   );
 
-  const createPage = async () => {
+  const createPage = async (templateId = "blank", parentId?: string) => {
+    const template = pageTemplates.find((item) => item.id === templateId) ?? pageTemplates[0];
+    const content = template.content();
     const now = Date.now();
     const page: Page = {
       id: crypto.randomUUID(),
-      title: "Untitled",
-      content: "<p></p>",
-      links: [],
+      title: template.title,
+      content,
+      links: extractPageLinks(content),
+      parentId,
       order: pages.length ? Math.max(...pages.map((item) => item.order)) + 1 : 0,
       createdAt: now,
       updatedAt: now,
     };
     try {
-      await persistPending();
+      if (!await persistPending()) return;
       await database.pages.add(page);
       setPages((current) => [...current, page].sort((a, b) => a.order - b.order));
       setActiveId(page.id);
       setGraphOpen(false);
       setMobileSidebarOpen(false);
+      setShowArchived(false);
+      setTemplateMenuOpen(false);
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? `Couldn't create a page: ${reason.message}` : "Couldn't create a page.");
@@ -247,13 +324,34 @@ function App() {
   };
 
   const renamePage = async (value: string) => {
-    setTitle(value);
     if (!activePage) return;
-    setPages((current) =>
-      current.map((page) => (page.id === activePage.id ? { ...page, title: value } : page)),
-    );
+    const nextTitle = value.trim() || "Untitled";
+    setTitle(nextTitle);
+    if (nextTitle === activePage.title) return;
     try {
-      await database.pages.update(activePage.id, { title: value, updatedAt: Date.now() });
+      if (!await persistPending()) return;
+      const currentPages = await database.pages.toArray();
+      const currentPage = currentPages.find((page) => page.id === activePage.id);
+      if (!currentPage) throw new Error("The page no longer exists.");
+      const oldTitle = currentPage.title || "Untitled";
+      const updates = currentPages.map((page) => {
+        if (page.id === currentPage.id) return { ...page, title: nextTitle, updatedAt: Date.now() };
+        const document = new DOMParser().parseFromString(page.content, "text/html");
+        let changed = false;
+        document.querySelectorAll("a[href]").forEach((anchor) => {
+          if (anchor.getAttribute("href") === `page://${currentPage.id}` && anchor.textContent?.trim() === oldTitle) {
+            anchor.textContent = nextTitle;
+            changed = true;
+          }
+        });
+        return changed ? { ...page, content: document.body.innerHTML, updatedAt: Date.now() } : page;
+      });
+      await database.transaction("rw", database.pages, async () => {
+        await Promise.all(updates
+          .filter((page, index) => page !== currentPages[index])
+          .map((page) => database.pages.put(page)));
+      });
+      setPages([...updates].sort((a, b) => a.order - b.order));
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? `Couldn't rename this page: ${reason.message}` : "Couldn't rename this page.");
@@ -263,19 +361,32 @@ function App() {
   const deletePage = async (page: Page) => {
     if (!window.confirm(`Delete “${page.title || "Untitled"}”? This can't be undone.`)) return;
     try {
-      await persistPending();
-      await database.pages.delete(page.id);
-      const remaining = pages
-        .filter((item) => item.id !== page.id)
-        .map((item) => ({ ...item, links: item.links.filter((id) => id !== page.id) }));
-      await database.transaction("rw", database.pages, async () => {
-        await Promise.all(
-          remaining.map((item) => database.pages.update(item.id, { links: item.links })),
-        );
+      if (!await persistPending()) return;
+      const currentPages = await database.pages.toArray();
+      const remaining = currentPages.filter((item) => item.id !== page.id).map((item) => {
+        const document = new DOMParser().parseFromString(item.content, "text/html");
+        document.querySelectorAll("a[href]").forEach((anchor) => {
+          if (anchor.getAttribute("href") === `page://${page.id}`) {
+            anchor.replaceWith(document.createTextNode(anchor.textContent || page.title || "Deleted page"));
+          }
+        });
+        const parentId = item.parentId === page.id ? undefined : item.parentId;
+        const content = document.body.innerHTML;
+        return {
+          ...item,
+          content,
+          links: extractPageLinks(content),
+          parentId,
+        };
       });
-      setPages(remaining);
+      await database.transaction("rw", database.pages, async () => {
+        await database.pages.delete(page.id);
+        await database.pages.bulkPut(remaining);
+      });
+      const orderedRemaining = remaining.sort((a, b) => a.order - b.order);
+      setPages(orderedRemaining);
       if (activeId === page.id) {
-        setActiveId(remaining[0]?.id ?? null);
+        setActiveId(orderedRemaining.find((item) => !item.archivedAt)?.id ?? null);
         setGraphOpen(false);
       }
       setPageMenuOpen(false);
@@ -285,13 +396,90 @@ function App() {
     }
   };
 
+  const duplicatePage = async (page: Page) => {
+    try {
+      if (!await persistPending()) return;
+      const source = await database.pages.get(page.id);
+      if (!source) throw new Error("The page no longer exists.");
+      const now = Date.now();
+      const copy: Page = {
+        ...source,
+        id: crypto.randomUUID(),
+        title: `${source.title || "Untitled"} copy`,
+        links: [...source.links],
+        favorite: false,
+        archivedAt: undefined,
+        order: Math.max(-1, ...pages.map((item) => item.order)) + 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await database.pages.add(copy);
+      setPages((current) => [...current, copy].sort((a, b) => a.order - b.order));
+      setActiveId(copy.id);
+      setPageMenuOpen(false);
+      setShowArchived(false);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't duplicate this page: ${reason.message}` : "Couldn't duplicate this page.");
+    }
+  };
+
+  const archivePage = async (page: Page) => {
+    try {
+      if (!await persistPending()) return;
+      const archivedAt = Date.now();
+      await database.pages.update(page.id, { archivedAt });
+      setPages((current) => current.map((item) => item.id === page.id ? { ...item, archivedAt } : item));
+      setPageMenuOpen(false);
+      setShowArchived(false);
+      if (activeId === page.id) {
+        const nextPage = pages.find((item) => item.id !== page.id && !item.archivedAt);
+        setActiveId(nextPage?.id ?? null);
+      }
+      setGraphOpen(false);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't archive this page: ${reason.message}` : "Couldn't archive this page.");
+    }
+  };
+
+  const restorePage = async (page: Page) => {
+    try {
+      await database.pages.update(page.id, { archivedAt: undefined });
+      setPages((current) => current.map((item) => item.id === page.id ? { ...item, archivedAt: undefined } : item));
+      setActiveId(page.id);
+      setShowArchived(false);
+      setMobileSidebarOpen(false);
+      setPageMenuOpen(false);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't restore this page: ${reason.message}` : "Couldn't restore this page.");
+    }
+  };
+
+  const toggleFavorite = async (page: Page) => {
+    const favorite = !page.favorite;
+    try {
+      await database.pages.update(page.id, { favorite });
+      setPages((current) => current.map((item) => item.id === page.id ? { ...item, favorite } : item));
+      setPageMenuOpen(false);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't update favorite: ${reason.message}` : "Couldn't update favorite.");
+    }
+  };
+
   const movePage = async (page: Page, direction: -1 | 1) => {
-    const ordered = [...pages].sort((a, b) => a.order - b.order);
+    const ordered = pages.filter((item) => !item.archivedAt).sort((a, b) => a.order - b.order);
     const index = ordered.findIndex((item) => item.id === page.id);
     const destination = index + direction;
     if (index < 0 || destination < 0 || destination >= ordered.length) return;
     [ordered[index], ordered[destination]] = [ordered[destination], ordered[index]];
-    const next = ordered.map((item, position) => ({ ...item, order: position }));
+    const archived = pages.filter((item) => Boolean(item.archivedAt)).sort((a, b) => a.order - b.order);
+    const next = [
+      ...ordered.map((item, position) => ({ ...item, order: position })),
+      ...archived.map((item, position) => ({ ...item, order: ordered.length + position })),
+    ];
     try {
       await database.transaction("rw", database.pages, async () => {
         await Promise.all(next.map((item) => database.pages.update(item.id, { order: item.order })));
@@ -315,16 +503,23 @@ function App() {
     }
   }, []);
 
-  const savePageOrganization = async (page: Page, folderValue: string, tagsValue: string) => {
+  const savePageOrganization = async (page: Page, folderValue: string, tagsValue: string, parentValue: string) => {
     const folder = folderValue.trim();
     const tags = [...new Set(tagsValue.split(",").map((tag) => tag.trim()).filter(Boolean))];
+    const parentId = parentValue || undefined;
+    const descendants = getDescendantIds(page.id, pages);
+    if (parentId === page.id || (parentId && descendants.has(parentId))) {
+      setError("A page can't be moved inside itself.");
+      return;
+    }
     try {
       await database.pages.update(page.id, {
         folder: folder || undefined,
         tags: tags.length ? tags : undefined,
+        parentId,
       });
       setPages((current) => current.map((item) => item.id === page.id
-        ? { ...item, folder: folder || undefined, tags: tags.length ? tags : undefined }
+        ? { ...item, folder: folder || undefined, tags: tags.length ? tags : undefined, parentId }
         : item));
       setPageMenuOpen(false);
       setError(null);
@@ -335,7 +530,9 @@ function App() {
 
   const navigateHome = () => {
     setGraphOpen(false);
-    const homePage = pages.find((page) => page.id === "home") ?? pages[0];
+    setShowArchived(false);
+    setMobileSidebarOpen(false);
+    const homePage = livePages.find((page) => page.id === "home") ?? livePages[0];
     if (homePage) openPage(homePage.id);
     else void createPage();
   };
@@ -354,13 +551,70 @@ function App() {
     setLinkMenuOpen(false);
   };
 
-  const visiblePages = pages.filter((page) =>
-    (page.title || "Untitled").toLowerCase().includes(search.toLowerCase()),
-  );
-  const recentPages = [...pages]
+  const insertBlock = (block: string) => {
+    if (!editor) return;
+    const chain = editor.chain().focus();
+    switch (block) {
+      case "paragraph": chain.setParagraph().run(); break;
+      case "heading1": chain.setHeading({ level: 1 }).run(); break;
+      case "heading2": chain.setHeading({ level: 2 }).run(); break;
+      case "heading3": chain.setHeading({ level: 3 }).run(); break;
+      case "bullet": chain.toggleBulletList().run(); break;
+      case "ordered": chain.toggleOrderedList().run(); break;
+      case "checklist": chain.toggleTaskList().run(); break;
+      case "quote": chain.toggleBlockquote().run(); break;
+      case "code": chain.toggleCodeBlock().run(); break;
+      case "divider": chain.setHorizontalRule().run(); break;
+      case "table": chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); break;
+      case "date": chain.insertContent({ type: "pageDate", attrs: { date: localDateValue() } }).run(); break;
+    }
+    setSlashMenuOpen(false);
+  };
+
+  const activeDescendantIds = activePage ? getDescendantIds(activePage.id, pages) : new Set<string>();
+  const livePages = useMemo(() => pages.filter((page) => !page.archivedAt), [pages]);
+  const archivedPages = useMemo(() => pages.filter((page) => Boolean(page.archivedAt)), [pages]);
+  const listedPages = showArchived ? archivedPages : livePages;
+  const visiblePages = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return listedPages;
+    return listedPages.filter((page) =>
+      (page.title || "Untitled").toLowerCase().includes(query) || getPlainText(page.content).includes(query),
+    );
+  }, [listedPages, search]);
+  const sidebarRows = useMemo(() => {
+    const sorted = [...visiblePages].sort((a, b) => a.order - b.order);
+    if (showArchived || search.trim()) return sorted.map((page) => ({ page, depth: 0 }));
+    const ids = new Set(sorted.map((page) => page.id));
+    const childrenByParent = new Map<string, Page[]>();
+    for (const page of sorted) {
+      if (!page.parentId || !ids.has(page.parentId)) continue;
+      const children = childrenByParent.get(page.parentId) ?? [];
+      children.push(page);
+      childrenByParent.set(page.parentId, children);
+    }
+    const rows: { page: Page; depth: number }[] = [];
+    const visited = new Set<string>();
+    const visit = (page: Page, depth: number) => {
+      if (visited.has(page.id)) return;
+      visited.add(page.id);
+      rows.push({ page, depth });
+      for (const child of childrenByParent.get(page.id) ?? []) visit(child, depth + 1);
+    };
+    for (const page of sorted) {
+      if (!page.parentId || !ids.has(page.parentId)) visit(page, 0);
+    }
+    for (const page of sorted) visit(page, 0);
+    return rows;
+  }, [search, showArchived, visiblePages]);
+  const favoritePages = livePages.filter((page) => page.favorite && !search.trim());
+  const recentPages = [...livePages]
     .filter((page) => page.id !== activePage?.id && page.id !== "home")
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 3);
+  const backlinks = activePage
+    ? livePages.filter((page) => page.id !== activePage.id && page.links.includes(activePage.id))
+    : [];
   const openTasks = useMemo(() => {
     if (!activePage) return 0;
     return countOpenTasks(activePage.content);
@@ -424,18 +678,28 @@ function App() {
           <button
             type="button"
             className={`nav-item ${graphOpen ? "nav-item-active" : ""}`}
-            onClick={() => { void persistPending().then(() => { setGraphOpen(true); setMobileSidebarOpen(false); }); }}
+            onClick={() => { void persistPending().then((saved) => { if (saved) { setGraphOpen(true); setMobileSidebarOpen(false); } }); }}
           >
             <GitFork size={15} strokeWidth={1.8} />
             <span>Graph view</span>
-            <span className="nav-trailing">{pages.length}</span>
+            <span className="nav-trailing">{livePages.length}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${showArchived ? "nav-item-active" : ""}`}
+            onClick={() => { setShowArchived((value) => !value); setGraphOpen(false); setSearch(""); }}
+            aria-pressed={showArchived}
+          >
+            <Archive size={15} strokeWidth={1.8} />
+            <span>{showArchived ? "Back to pages" : "Archive"}</span>
+            <span className="nav-trailing">{archivedPages.length}</span>
           </button>
         </div>
 
         <div className="pages-section">
           <div className="section-heading">
-            <span>YOUR PAGES</span>
-            <button type="button" className="icon-button add-page-icon" onClick={() => void createPage()} aria-label="Create a new page" title="New page">
+            <span>{showArchived ? "ARCHIVED PAGES" : "YOUR PAGES"}</span>
+            <button type="button" className="icon-button add-page-icon" onClick={() => setTemplateMenuOpen((open) => !open)} aria-label="Create a new page" title="New page" aria-expanded={templateMenuOpen}>
               <Plus size={15} />
             </button>
           </div>
@@ -453,36 +717,62 @@ function App() {
               </button>
             )}
           </label>
+          {!showArchived && !search && favoritePages.length > 0 && (
+            <section className="favorites-section" aria-label="Favorite pages">
+              <div className="section-subheading">FAVORITES</div>
+              {favoritePages.map((page) => (
+                <button type="button" key={page.id} className={`nav-item favorite-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`} onClick={() => openPage(page.id)}>
+                  <Star size={13} fill="currentColor" />
+                  <span>{page.title || "Untitled"}</span>
+                </button>
+              ))}
+            </section>
+          )}
           <nav className="page-list" aria-label="Your pages">
-            {visiblePages.length === 0 ? (
+            {sidebarRows.length === 0 ? (
               <p className="no-results">{search ? "No matching pages" : "No pages yet"}</p>
             ) : (
-              visiblePages.map((page) => {
-                const index = pages.findIndex((item) => item.id === page.id);
+              sidebarRows.map(({ page, depth }) => {
+                const index = livePages.findIndex((item) => item.id === page.id);
                 return (
                   <div className="page-row-wrap" key={page.id}>
                     <button
                       type="button"
                       className={`nav-item page-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`}
+                      style={{ paddingLeft: `${9 + Math.min(depth, 5) * 14}px` }}
                       onClick={() => { setGraphOpen(false); openPage(page.id); }}
                     >
-                      <FileText size={14} strokeWidth={1.7} />
+                      {showArchived ? <Archive size={13} /> : page.favorite ? <Star size={13} fill="currentColor" /> : <FileText size={14} strokeWidth={1.7} />}
                       <span className="page-nav-title">{page.title || "Untitled"}</span>
                     </button>
-                    <div className="page-reorder">
-                      <button type="button" aria-label={`Move ${page.title || "Untitled"} up`} title="Move up" disabled={index === 0} onClick={() => void movePage(page, -1)}><ArrowUp size={12} /></button>
-                      <button type="button" aria-label={`Move ${page.title || "Untitled"} down`} title="Move down" disabled={index === pages.length - 1} onClick={() => void movePage(page, 1)}><ArrowDown size={12} /></button>
-                    </div>
+                    {showArchived ? (
+                      <button type="button" className="page-restore" aria-label={`Restore ${page.title || "Untitled"}`} title="Restore page" onClick={() => void restorePage(page)}><Archive size={12} /></button>
+                    ) : (
+                      <div className="page-reorder">
+                        <button type="button" aria-label={`Move ${page.title || "Untitled"} up`} title="Move up" disabled={index === 0} onClick={() => void movePage(page, -1)}><ArrowUp size={12} /></button>
+                        <button type="button" aria-label={`Move ${page.title || "Untitled"} down`} title="Move down" disabled={index === livePages.length - 1} onClick={() => void movePage(page, 1)}><ArrowDown size={12} /></button>
+                      </div>
+                    )}
                   </div>
                 );
               })
             )}
           </nav>
-          <button type="button" className="new-page-link" onClick={() => void createPage()}>
+          {!showArchived && <button type="button" className="new-page-link" onClick={() => setTemplateMenuOpen((open) => !open)} aria-expanded={templateMenuOpen}>
             <FilePlus2 size={14} />
-            <span>New page</span>
+            <span>New page or template</span>
             <span className="plus-shortcut">+</span>
-          </button>
+          </button>}
+          {templateMenuOpen && !showArchived && (
+            <div className="template-picker" role="menu" aria-label="Choose a page template">
+              {pageTemplates.map((template) => (
+                <button type="button" role="menuitem" key={template.id} onClick={() => void createPage(template.id)}>
+                  <FileText size={14} />
+                  <span><strong>{template.title}</strong><small>{template.description}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="sidebar-footer">
@@ -539,7 +829,7 @@ function App() {
         )}
 
         {graphOpen ? (
-          <KnowledgeGraph pages={pages} onOpenPage={openPage} onPositionChange={saveGraphPosition} activeId={activeId} />
+          <KnowledgeGraph pages={livePages} onOpenPage={openPage} onPositionChange={saveGraphPosition} activeId={activeId} />
         ) : !activePage ? (
           <main className="no-page-state">
             <div className="empty-icon"><FileText size={21} /></div>
@@ -581,7 +871,7 @@ function App() {
                     <div className="card-icon pages-card-icon"><FileText size={15} /></div>
                     <div className="card-copy">
                       <span className="card-label">YOUR COLLECTION</span>
-                      <span className="card-value">{pages.length} {pages.length === 1 ? "page" : "pages"} so far</span>
+                      <span className="card-value">{livePages.length} {livePages.length === 1 ? "page" : "pages"} so far</span>
                     </div>
                     <button type="button" className="card-decoration card-add" onClick={() => void createPage()} aria-label="Create a page"><Plus size={15} /></button>
                   </div>
@@ -619,6 +909,7 @@ function App() {
                               activePage,
                               String(values.get("folder") ?? ""),
                               String(values.get("tags") ?? ""),
+                              String(values.get("parent") ?? ""),
                             );
                           }}
                         >
@@ -630,9 +921,27 @@ function App() {
                             <span>Tags</span>
                             <input name="tags" defaultValue={activePage.tags?.join(", ") ?? ""} placeholder="comma, separated" />
                           </label>
+                          <label>
+                            <span>Move inside</span>
+                            <select name="parent" defaultValue={activePage.parentId ?? ""}>
+                              <option value="">Top level</option>
+                              {livePages
+                                .filter((page) => page.id !== activePage.id && !activeDescendantIds.has(page.id))
+                                .map((page) => <option key={page.id} value={page.id}>{page.title || "Untitled"}</option>)}
+                            </select>
+                          </label>
                           <button type="submit" className="organization-save">Save organization</button>
                         </form>
-                        <button type="button" className="popover-danger" onClick={() => void deletePage(activePage)}><Trash2 size={14} /> Delete page</button>
+                        <div className="page-menu-actions">
+                          <button type="button" className="popover-action" onClick={() => void toggleFavorite(activePage)}><Star size={14} fill={activePage.favorite ? "currentColor" : "none"} /> {activePage.favorite ? "Remove favorite" : "Add to favorites"}</button>
+                          <button type="button" className="popover-action" onClick={() => void duplicatePage(activePage)}><Copy size={14} /> Duplicate page</button>
+                          {activePage.archivedAt ? (
+                            <button type="button" className="popover-action" onClick={() => void restorePage(activePage)}><Archive size={14} /> Restore page</button>
+                          ) : (
+                            <button type="button" className="popover-action" onClick={() => void archivePage(activePage)}><Archive size={14} /> Archive page</button>
+                          )}
+                          <button type="button" className="popover-danger" onClick={() => void deletePage(activePage)}><Trash2 size={14} /> Delete page</button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -664,6 +973,7 @@ function App() {
                     aria-label="Small heading"
                     title="Small heading"
                   >H2</button>
+                  <button type="button" className={`toolbar-button heading-toolbar ${editor?.isActive("heading", { level: 3 }) ? "toolbar-button-active" : ""}`} onClick={() => insertBlock("heading3")} aria-label="Smallest heading" title="Heading 3">H3</button>
                   <span className="toolbar-divider" />
                   <button
                     type="button"
@@ -672,6 +982,17 @@ function App() {
                     aria-label="Checklist"
                     title="Checklist"
                   ><span className="mini-checkbox" /><span className="mini-lines" /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("bullet")} aria-label="Bulleted list" title="Bulleted list"><List size={15} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("ordered")} aria-label="Numbered list" title="Numbered list"><ListOrdered size={15} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("quote")} aria-label="Quote" title="Quote"><Quote size={14} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("code")} aria-label="Code block" title="Code block"><code>{`{ }`}</code></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("divider")} aria-label="Divider" title="Divider"><Minus size={15} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("table")} aria-label="Insert table" title="Insert table"><Table2 size={14} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("date")} aria-label="Insert date or task due date" title="Insert date or task due date"><CalendarDays size={14} /></button>
+                  <span className="toolbar-divider" />
+                  <button type="button" className="toolbar-button" onClick={() => editor && moveCurrentBlock(editor.view, -1)} aria-label="Move block up" title="Move block up" disabled={!editor || editor.state.selection.$from.index(0) === 0}><ArrowUp size={14} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => editor && moveCurrentBlock(editor.view, 1)} aria-label="Move block down" title="Move block down" disabled={!editor || editor.state.selection.$from.index(0) >= (editor.state.doc.childCount - 1)}><ArrowDown size={14} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => editor && deleteCurrentBlock(editor.view)} aria-label="Delete current block" title="Delete current block"><Trash2 size={13} /></button>
                 </div>
                 <div className="toolbar-link-wrap">
                   <button
@@ -684,10 +1005,10 @@ function App() {
                   {linkMenuOpen && (
                     <div className="popover link-popover">
                       <div className="popover-heading">LINK TO A PAGE</div>
-                      {pages.filter((page) => page.id !== activePage.id).length === 0 ? (
+                      {livePages.filter((page) => page.id !== activePage.id).length === 0 ? (
                         <p className="popover-empty">Create another page to link it here.</p>
                       ) : (
-                        pages.filter((page) => page.id !== activePage.id).map((page) => (
+                        livePages.filter((page) => page.id !== activePage.id).map((page) => (
                           <button key={page.id} type="button" className="link-option" onClick={() => addPageLink(page)}>
                             <FileText size={14} /><span>{page.title || "Untitled"}</span>
                           </button>
@@ -714,7 +1035,40 @@ function App() {
                 ) : (
                   <div className="editor-placeholder">Loading editor…</div>
                 )}
+                {slashMenuOpen && (
+                  <div className="slash-menu" role="menu" aria-label="Insert a block">
+                    <div className="slash-menu-heading">INSERT BLOCK</div>
+                    {[
+                      ["paragraph", "Text"],
+                      ["heading1", "Heading 1"],
+                      ["heading2", "Heading 2"],
+                      ["bullet", "Bulleted list"],
+                      ["ordered", "Numbered list"],
+                      ["checklist", "Checklist"],
+                      ["quote", "Quote"],
+                      ["code", "Code block"],
+                      ["divider", "Divider"],
+                      ["table", "Table"],
+                      ["date", "Date / due date"],
+                    ].map(([block, label]) => (
+                      <button type="button" role="menuitem" key={block} onClick={() => insertBlock(block)}>{label}</button>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              <section className="backlinks-section" aria-label="Backlinks">
+                <div className="backlinks-heading"><span>LINKED FROM</span><span className="recent-heading-line" /></div>
+                {backlinks.length ? (
+                  <div className="backlinks-list">
+                    {backlinks.map((page) => (
+                      <button type="button" key={page.id} className="backlink-item" onClick={() => openPage(page.id)}>
+                        <Link2 size={13} /><span>{page.title || "Untitled"}</span><ChevronRight size={13} />
+                      </button>
+                    ))}
+                  </div>
+                ) : <p className="backlinks-empty">No pages link here yet.</p>}
+              </section>
 
               {activePage.id === "home" && (
                 <section className="recent-section">

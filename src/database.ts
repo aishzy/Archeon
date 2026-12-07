@@ -7,6 +7,9 @@ export interface Page {
   links: string[];
   folder?: string;
   tags?: string[];
+  parentId?: string;
+  favorite?: boolean;
+  archivedAt?: number;
   position?: { x: number; y: number };
   mobilePosition?: { x: number; y: number };
   graphPosition?: { x: number; y: number };

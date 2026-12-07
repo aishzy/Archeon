@@ -140,7 +140,35 @@ pages that don't exist prompt you to create them as empty placeholder pages
 whose title matches an existing page asks before replacing anything — cancel
 imports it as a separate new page instead. Relative links like
 `[spec](specs/spec.md)` have no file system to resolve against, so they
-import as visible plain text. Export to Markdown is not implemented yet.
+import as visible plain text.
+
+## Markdown export
+
+Use **Export Markdown** (in a page's options menu, or the command panel) to
+download the current page as a `.md` file. The filename is derived from the
+page title (unsafe characters removed, whitespace collapsed to hyphens).
+
+Supported blocks convert to readable Markdown: headings, paragraphs, text
+marks, lists, checklists, quotes, fenced code (with language), dividers,
+GFM tables, and callouts (`> [!info]`, `> [!note]`, `> [!warning]`).
+
+Internal links are exported in a documented format that matches the importer
+and is Obsidian-compatible:
+
+- `page://id` links become `[[Page Title]]`, or `[[Page Title|alias]]` when
+  the link text differs from the target's title
+- unresolved `wiki://` links stay as `[[Title]]`
+- external links stay as `[text](url)`
+
+Page properties are exported as quoted YAML frontmatter (`title`, `icon`,
+`tags`, `folder`), and import back into the same properties.
+
+**Limitations:** export covers the current page only — child pages, page
+covers, collection data, graph positions, and sub-page nesting are not
+included (a ZIP export isn't implemented). Blocks with no Markdown
+equivalent are wrapped in `<!-- archeon: unsupported block -->` HTML
+comments in the file rather than being dropped, and the completion message
+lists when that happened.
 
 ## Landing page and local accounts
 

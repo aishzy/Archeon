@@ -19,6 +19,7 @@ import {
   ListOrdered,
   LoaderCircle,
   LogOut,
+  FileDown,
   FileUp,
   Menu,
   Minus,
@@ -64,6 +65,7 @@ import { SidebarSettingsPopover } from "./SidebarSettingsPopover";
 import { PageLinkPicker, filterLinkPages, type LinkPickerPage } from "./PageLinkPicker";
 import { BrokenLink, brokenLinkKey } from "./BrokenLink";
 import { parseMarkdown, type MarkdownParseResult } from "./markdownToHtml";
+import { buildFrontmatter, htmlToMarkdown, safePageFilename } from "./htmlToMarkdown";
 import { CommandPanel, type CommandItem } from "./CommandPanel";
 import { ShortcutHelpDialog } from "./ShortcutHelpDialog";
 import { SHORTCUTS, BLOCK_SHORTCUT_KEYS } from "./shortcuts";
@@ -870,6 +872,54 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     if (file) void importMarkdownFileRef.current(file);
   };
 
+  /**
+   * Exports the active page as a downloadable Markdown (.md) file.
+   *
+   * - Internal page links become [[Page Title]] wikilinks, matching import.
+   * - Page properties are emitted as quoted YAML frontmatter.
+   * - Blocks without a Markdown equivalent are wrapped in HTML comments so
+   *   nothing is dropped silently.
+   */
+  const exportMarkdownPage = async () => {
+    if (!activePage) return;
+    if (!await persistPending()) return;
+    try {
+      const page = pages.find((item) => item.id === activePage.id) ?? activePage;
+      const titleForId = (id: string) => pages.find((item) => item.id === id)?.title;
+      const markdown = htmlToMarkdown(page.content, { titleForId });
+      const frontmatter = buildFrontmatter([
+        ["icon", page.icon],
+        ["tags", page.tags?.join(", ")],
+        ["folder", page.folder],
+      ], page.title || "Untitled");
+      const full = `${frontmatter}\n\n${markdown}`;
+      const blob = new Blob([full.replace(/\n{3,}$/, "\n")], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = safePageFilename(page.title);
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const degraded = /<!-- archeon: unsupported block -->/.test(markdown);
+      const warnings: string[] = [];
+      if (degraded) warnings.push("some blocks had no Markdown equivalent and were kept as HTML comments");
+      if (page.parentId) warnings.push("sub-page nesting isn't represented in Markdown");
+      if (page.collection) warnings.push("collection data isn't exported yet");
+      if (page.cover) warnings.push("the page cover isn't exported");
+      setPageMenuOpen(false);
+      showImportFeedback(`Exported “${page.title || "Untitled"}” as Markdown${warnings.length ? ` — ${warnings.join("; ")}.` : "."}`);
+    } catch (reason) {
+      notifyImportError(
+        reason instanceof Error ? `Couldn't export this page: ${reason.message}` : "Couldn't export this page.",
+      );
+    }
+  };
+  const exportMarkdownPageRef = useRef(exportMarkdownPage);
+  exportMarkdownPageRef.current = exportMarkdownPage;
+
   const updateCollection = async (collection: Collection) => {
     if (!activePage || !activePage.collection) return;
     try {
@@ -1238,6 +1288,13 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         keywords: "import markdown md file upload open",
         Icon: FileUp,
         run: () => setImportFileInputOpen(true),
+      },
+      {
+        id: "export-markdown",
+        label: "Export current page as Markdown",
+        keywords: "export markdown md file download save",
+        Icon: FileDown,
+        run: () => void exportMarkdownPageRef.current?.(),
       },
       {
         id: "go-home",
@@ -1864,7 +1921,11 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
 
         {(markdownImport.busy || markdownImport.message) && (
           <div className="import-banner" role="status" aria-live="polite">
-            {markdownImport.busy ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : <FileUp size={15} aria-hidden="true" />}
+            {markdownImport.busy
+              ? <LoaderCircle size={15} className="spin" aria-hidden="true" />
+              : markdownImport.message?.startsWith("Exported")
+                ? <FileDown size={15} aria-hidden="true" />
+                : <FileUp size={15} aria-hidden="true" />}
             <span>{markdownImport.busy ? "Importing Markdown…" : markdownImport.message}</span>
             {!markdownImport.busy && (
               <button type="button" className="icon-button" onClick={dismissImportFeedback} aria-label="Dismiss import message"><X size={15} /></button>
@@ -2080,6 +2141,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                           <p className="layout-hint">Defaults come from your workspace preferences.</p>
                         </div>
                         <div className="page-menu-actions">
+                          <button type="button" className="popover-action" onClick={() => void exportMarkdownPage()}><FileDown size={14} /> Export Markdown</button>
                           <button type="button" className="popover-action" onClick={() => void toggleFavorite(activePage)}><Star size={14} fill={activePage.favorite ? "currentColor" : "none"} /> {activePage.favorite ? "Remove favorite" : "Add to favorites"}</button>
                           <button type="button" className="popover-action" onClick={() => void duplicatePage(activePage)}><Copy size={14} /> Duplicate page</button>
                           {activePage.archivedAt ? (

@@ -162,7 +162,14 @@ export function parseMarkdown(markdown: string, wikiTargets: ReadonlyMap<string,
   if (frontmatterMatch) {
     for (const line of frontmatterMatch[1].split("\n")) {
       const field = /^([A-Za-z][\w -]*):\s*(.*)$/.exec(line);
-      if (field) frontmatter[field[1].trim().toLowerCase()] = field[2].trim();
+      if (field) {
+        // Strip one layer of surrounding quotes (single or double), per YAML.
+        let value = field[2].trim();
+        if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+          value = value.slice(1, -1).replace(/\\(["\\])/g, "$1");
+        }
+        frontmatter[field[1].trim().toLowerCase()] = value;
+      }
     }
     remaining = remaining.slice(frontmatterMatch[0].length);
   }

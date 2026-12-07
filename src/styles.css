@@ -186,6 +186,8 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 .tiptap-content strong { color: #334560; font-weight: 620; }
 .tiptap-content a { color: #315d92; text-decoration: underline; text-decoration-color: #a9bfdc; text-underline-offset: 3px; cursor: pointer; }
 .tiptap-content a:hover { color: #173c6b; text-decoration-color: #6288b7; }
+.tiptap-content a.page-link-broken { color: #9a8f7a; text-decoration: line-through; text-decoration-color: #c3b9a4; cursor: default; }
+.tiptap-content a.page-link-broken:hover { color: #7a7059; }
 .tiptap-content p.is-editor-empty:first-child::before { float: left; height: 0; color: #b0afa5; content: "Write something, or link a page…"; pointer-events: none; }
 .tiptap-content ul[data-type="taskList"] { display: grid; gap: 7px; margin: 6px 0 16px; padding: 0; list-style: none; }
 .tiptap-content ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: 9px; list-style: none; }
@@ -388,6 +390,8 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 :root[data-theme="dark"] .tiptap-content strong { color: #e3ebf7; }
 :root[data-theme="dark"] .tiptap-content a { color: #a7c8f2; text-decoration-color: #5f81ac; }
 :root[data-theme="dark"] .tiptap-content a:hover { color: #d1e4fd; text-decoration-color: #a0bfe4; }
+:root[data-theme="dark"] .tiptap-content a.page-link-broken { color: #8f8574; text-decoration-color: #6b6250; }
+:root[data-theme="dark"] .tiptap-content a.page-link-broken:hover { color: #a89d87; }
 :root[data-theme="dark"] .tiptap-content p.is-editor-empty:first-child::before { color: #77869d; }
 :root[data-theme="dark"] .tiptap-content ul[data-type="taskList"] > li > label span { border-color: #50627a !important; background: #15243a; }
 :root[data-theme="dark"] .tiptap-content ul[data-type="taskList"] > li > label:has(input:checked) span { border-color: #739bd0 !important; background: #739bd0; }
@@ -761,6 +765,30 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 }
 .slash-menu button:hover,
 .slash-menu button:focus-visible { color: var(--text-primary); background: var(--surface-hover); }
+.page-link-picker { width: min(300px, calc(100vw - 42px)); }
+.picker-page-icon { font-family: Georgia, 'Times New Roman', serif; font-size: 13px; line-height: 1; }
+.picker-archived-tag {
+  flex: 0 0 auto;
+  margin-left: 7px;
+  padding: 1px 5px;
+  color: var(--text-muted);
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.picker-cancel {
+  justify-self: stretch;
+  margin-top: 4px;
+  padding: 6px 8px !important;
+  color: var(--text-muted) !important;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px !important;
+  background: transparent !important;
+}
 .tiptap-content blockquote {
   margin: 12px 0;
   padding: 3px 0 3px 15px;
@@ -822,6 +850,20 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 .backlink-item > svg:first-child { color: #91a5bf; }
 .backlink-item > svg:last-child { color: #a4afbd; }
 .backlinks-empty { margin: 9px 0 0; color: #99998f; font-size: 10px; }
+.backlink-tag {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  padding: 1px 5px;
+  color: var(--text-muted);
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.backlink-item.backlink-archived > svg:first-child { color: #a8a091; }
 
 :root[data-theme="dark"] .template-picker { border-color: #263850; background: #0c192a; }
 :root[data-theme="dark"] .tiptap-content th,

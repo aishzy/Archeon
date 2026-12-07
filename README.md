@@ -23,6 +23,22 @@ so the hierarchy shows up in backlinks and the graph immediately.
 Page options include favorites, duplication, archive, folders, tags, and
 nesting; backlinks appear below each page's content.
 
+## Page links and backlinks
+
+- **Insert a link** — type `[[` in the editor to open a searchable page
+  picker (arrow keys to navigate, `Enter` or `Tab` to insert, `Esc` to
+  cancel). The toolbar's "Link a page" button offers the same list. Links
+  are stored by stable page id, so they never break on rename or move.
+- **Backlinks** — every page shows a "LINKED FROM" section listing pages
+  that link to it; archived pages are included with an "Archived" tag and
+  still open on click.
+- **Broken links** — if a link's target page was deleted, the link renders
+  struck-through with a "This page no longer exists" tooltip, and clicking
+  it shows a clear error instead of navigating.
+- **Graph sync** — backlinks, the picker, and the Graph View all derive
+  from the same `page.links` data, so edges appear and disappear as links
+  are added or removed.
+
 ## Page organization
 
 The sidebar is a full page manager. Every page row offers:

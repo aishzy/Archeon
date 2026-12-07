@@ -35,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { EditorView } from "prosemirror-view";
 import Link from "@tiptap/extension-link";
 import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
@@ -52,6 +53,8 @@ import { PageGlyph } from "./PageGlyph";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { PageRowMenu } from "./PageRowMenu";
 import { IconPicker } from "./IconPicker";
+import { PageLinkPicker, filterLinkPages, type LinkPickerPage } from "./PageLinkPicker";
+import { BrokenLink, brokenLinkKey } from "./BrokenLink";
 
 type Theme = "light" | "dark";
 
@@ -123,6 +126,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState("");
   const [slashIndex, setSlashIndex] = useState(0);
+  const [linkPicker, setLinkPicker] = useState<{ query: string; index: number; from: number } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ index: number; left: number; top: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
@@ -142,6 +146,8 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slashMenuOpenRef = useRef(false);
   slashMenuOpenRef.current = slashMenuOpen;
+  const linkPickerRef = useRef<{ query: string; index: number; from: number } | null>(null);
+  linkPickerRef.current = linkPicker;
   activeIdRef.current = activeId;
 
   useLayoutEffect(() => {
@@ -246,6 +252,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       }),
       Callout,
       BlockHandle,
+      BrokenLink,
     ],
     content: "",
     editorProps: {
@@ -269,6 +276,28 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         }
         if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "d") {
           return duplicateCurrentBlock(view);
+        }
+        if (event.key === "[" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          const { $from } = view.state.selection;
+          if (view.state.selection.empty && $from.parent.isTextblock) {
+            const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset);
+            if (before === "[") {
+              // The second "[" lands in the document; the picker then intercepts
+              // further keys so the query stays out of the page content.
+              // $from.pos is the cursor before the second "[" is inserted, hence +1.
+              setLinkPicker({ query: "", index: 0, from: $from.pos + 1 });
+            }
+          }
+          return false;
+        }
+        if (event.key === "Escape" && linkPickerRef.current) {
+          removeLinkBrackets(view);
+          setLinkPicker(null);
+          return true;
+        }
+        if (linkPickerRef.current) {
+          const handled = handleLinkPickerKeydown(event, view);
+          if (handled !== null) return handled;
         }
         if (event.key === "/" && !event.shiftKey && view.state.selection.empty) {
           const { $from } = view.state.selection;
@@ -343,6 +372,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     }
     setPageMenuOpen(false);
     setLinkMenuOpen(false);
+    setLinkPicker(null);
     setSlashMenuOpen(false);
     setSlashQuery("");
     setBlockMenu(null);
@@ -376,6 +406,24 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [blockMenu]);
+
+  // Keep the editor's broken-link highlighting in sync with the page list.
+  useEffect(() => {
+    if (!editor) return;
+    const ids = new Set(pages.map((page) => page.id));
+    editor.view.dispatch(editor.state.tr.setMeta(brokenLinkKey, ids));
+  }, [pages, editor]);
+
+  // Close the page-link popover when clicking elsewhere.
+  useEffect(() => {
+    if (!linkMenuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest(".toolbar-link-wrap")) return;
+      setLinkMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [linkMenuOpen]);
 
   const navigateHomeRef = useRef<() => void>(() => {});
 
@@ -720,6 +768,80 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     setLinkMenuOpen(false);
   };
 
+  /** Removes the leftover "[[" from the document when the picker is closed without a choice. */
+  const removeLinkBrackets = (view: EditorView) => {
+    const state = linkPickerRef.current;
+    if (!state) return;
+    const doc = view.state.doc;
+    const end = Math.min(state.from, doc.content.size);
+    // state.from points just after the "[[" that opened the picker.
+    if (end >= 2) {
+      const before = doc.textBetween(end - 2, end);
+      if (before === "[[") {
+        view.dispatch(view.state.tr.delete(end - 2, end));
+      }
+    }
+  };
+
+  const closeLinkPicker = (view: EditorView | null, removeBrackets = true) => {
+    if (removeBrackets && view) removeLinkBrackets(view);
+    setLinkPicker(null);
+  };
+
+  const insertPickedLink = (pageId: string) => {
+    const state = linkPickerRef.current;
+    if (!state || !editor) return;
+    const page = pages.find((item) => item.id === pageId);
+    if (!page) return;
+    removeLinkBrackets(editor.view);
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "text",
+        text: page.title || "Untitled",
+        marks: [{ type: "link", attrs: { href: `page://${page.id}` } }],
+      })
+      .run();
+    setLinkPicker(null);
+  };
+
+  const handleLinkPickerKeydown = (event: KeyboardEvent, view: EditorView): boolean | null => {
+    const state = linkPickerRef.current;
+    if (!state) return null;
+    const items = filterLinkPages(linkPickerPages, state.query);
+    if (event.key === "ArrowDown") {
+      if (items.length) setLinkPicker((current) => current && { ...current, index: (current.index + 1) % items.length });
+      return true;
+    }
+    if (event.key === "ArrowUp") {
+      if (items.length) setLinkPicker((current) => current && { ...current, index: (current.index - 1 + items.length) % items.length });
+      return true;
+    }
+    if (event.key === "Enter" || event.key === "Tab") {
+      if (items.length) {
+        insertPickedLink(items[Math.min(state.index, items.length - 1)].id);
+      } else {
+        closeLinkPicker(view);
+      }
+      return true;
+    }
+    if (event.key === "Backspace") {
+      if (!state.query) {
+        removeLinkBrackets(view);
+        setLinkPicker(null);
+      } else {
+        setLinkPicker((current) => current && { ...current, query: current.query.slice(0, -1), index: 0 });
+      }
+      return true;
+    }
+    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      setLinkPicker((current) => current && { ...current, query: current.query + event.key, index: 0 });
+      return true;
+    }
+    return null;
+  };
+
   const insertBlock = (block: string) => {
     if (!editor) return;
     const chain = editor.chain().focus();
@@ -748,6 +870,20 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const activeDescendantIds = activePage ? getDescendantIds(activePage.id, pages) : new Set<string>();
   const livePages = useMemo(() => pages.filter((page) => !page.archivedAt), [pages]);
   const archivedPages = useMemo(() => pages.filter((page) => Boolean(page.archivedAt)), [pages]);
+  const linkPickerPages: LinkPickerPage[] = useMemo(
+    () =>
+      activePage
+        ? [
+            ...livePages
+              .filter((page) => page.id !== activePage.id)
+              .map((page) => ({ id: page.id, title: page.title || "Untitled", icon: page.icon, archived: false })),
+            ...archivedPages
+              .filter((page) => page.id !== activePage.id)
+              .map((page) => ({ id: page.id, title: page.title || "Untitled", icon: page.icon, archived: true })),
+          ]
+        : [],
+    [livePages, archivedPages, activePage],
+  );
   const listedPages = showArchived ? archivedPages : livePages;
   const visiblePages = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -803,7 +939,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 3);
   const backlinks = activePage
-    ? livePages.filter((page) => page.id !== activePage.id && page.links.includes(activePage.id))
+    ? pages.filter((page) => page.id !== activePage.id && page.links.includes(activePage.id))
     : [];
   const openTasks = useMemo(() => {
     if (!activePage) return 0;
@@ -1344,12 +1480,17 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                   {linkMenuOpen && (
                     <div className="popover link-popover">
                       <div className="popover-heading">LINK TO A PAGE</div>
-                      {livePages.filter((page) => page.id !== activePage.id).length === 0 ? (
+                      {linkPickerPages.length === 0 ? (
                         <p className="popover-empty">Create another page to link it here.</p>
                       ) : (
-                        livePages.filter((page) => page.id !== activePage.id).map((page) => (
-                          <button key={page.id} type="button" className="link-option" onClick={() => addPageLink(page)}>
-                            <FileText size={14} /><span>{page.title || "Untitled"}</span>
+                        linkPickerPages.map((page) => (
+                          <button key={page.id} type="button" className="link-option" onClick={() => {
+                            const full = pages.find((item) => item.id === page.id);
+                            if (full) addPageLink(full);
+                          }}>
+                            {page.archived ? <Archive size={14} /> : <FileText size={14} />}
+                            <span>{page.title || "Untitled"}</span>
+                            {page.archived && <span className="backlink-tag">Archived</span>}
                           </button>
                         ))
                       )}
@@ -1360,6 +1501,9 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
               <div
                 className="editor-surface"
                 onClickCapture={(event) => {
+                  if (linkPicker && editor && event.target !== event.currentTarget) {
+                    closeLinkPicker(editor.view);
+                  }
                   const target = event.target;
                   if (!(target instanceof HTMLElement)) return;
                   const anchor = target.closest<HTMLAnchorElement>('a[href^="page://"]');
@@ -1367,12 +1511,23 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                   event.preventDefault();
                   const id = anchor.getAttribute("href")?.slice("page://".length);
                   if (id && pages.some((page) => page.id === id)) openPage(id);
+                  else setError("That page no longer exists — the link is broken.");
                 }}
               >
                 {editor ? (
                   <EditorContent editor={editor} />
                 ) : (
                   <div className="editor-placeholder">Loading editor…</div>
+                )}
+                {linkPicker && (
+                  <PageLinkPicker
+                    query={linkPicker.query}
+                    activeIndex={linkPicker.index}
+                    pages={linkPickerPages}
+                    onActiveIndexChange={(index) => setLinkPicker((current) => current && { ...current, index })}
+                    onSelect={insertPickedLink}
+                    onClose={() => editor && closeLinkPicker(editor.view)}
+                  />
                 )}
                 {slashMenuOpen && (
                   <SlashMenu
@@ -1437,8 +1592,17 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                 {backlinks.length ? (
                   <div className="backlinks-list">
                     {backlinks.map((page) => (
-                      <button type="button" key={page.id} className="backlink-item" onClick={() => openPage(page.id)}>
-                        <Link2 size={13} /><span>{page.title || "Untitled"}</span><ChevronRight size={13} />
+                      <button
+                        type="button"
+                        key={page.id}
+                        className={`backlink-item ${page.archivedAt ? "backlink-archived" : ""}`}
+                        onClick={() => openPage(page.id)}
+                        title={page.archivedAt ? "This page is archived" : undefined}
+                      >
+                        <Link2 size={13} />
+                        <span>{page.title || "Untitled"}</span>
+                        {page.archivedAt && <span className="backlink-tag">Archived</span>}
+                        <ChevronRight size={13} />
                       </button>
                     ))}
                   </div>

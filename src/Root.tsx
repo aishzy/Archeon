@@ -1,20 +1,40 @@
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, BookOpen, HardDrive, ShieldCheck } from "lucide-react";
 import App from "./App";
 import AuthPage, { type AuthMode } from "./AuthPage";
+import Bands from "./BackgroundArt";
 import LandingPage from "./LandingPage";
+import { clearDemoDatabase } from "./demoWorkspace";
 import { getSignedInAccount } from "./localAuth";
 import { loadThemeMode, saveThemeMode, type ThemeMode } from "./themeMode";
+import {
+  clearWorkspaceState,
+  loadWorkspaceState,
+  saveWorkspaceState,
+  setupWorkspaceDatabase,
+  type WorkspaceMode,
+} from "./workspace";
 
-type View = "landing" | "auth" | "app";
+type View = "landing" | "auth" | "onboard" | "app";
 
 function systemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 function Root() {
-  const [view, setView] = useState<View>(() => (getSignedInAccount() ? "app" : "landing"));
+  const [view, setView] = useState<View>(() => {
+    // A signed-in account or an already-initialized workspace resumes into
+    // the app; a lingering demo flag or nothing at all starts at the landing.
+    if (getSignedInAccount()) return "app";
+    const workspace = loadWorkspaceState();
+    if (workspace && workspace.mode !== "demo") return "app";
+    return "landing";
+  });
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
   const [user, setUser] = useState<string | null>(() => getSignedInAccount()?.name ?? null);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode | null>(
+    () => loadWorkspaceState()?.mode ?? null,
+  );
 
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -37,9 +57,33 @@ function Root() {
     setTheme(mode === "system" ? systemTheme() : mode);
   }, []);
 
-  const enterApp = useCallback((name?: string) => {
-    if (name !== undefined) setUser(name);
+  /** "Explore Archeon" — open the app in a throwaway demo session. */
+  const exploreDemo = useCallback(() => {
+    setWorkspaceMode("demo");
     setView("app");
+  }, []);
+
+  /** Leave the demo: return to the landing page and drop the demo data. */
+  const exitDemo = useCallback(() => {
+    setWorkspaceMode(null);
+    void clearDemoDatabase();
+    setView("landing");
+  }, []);
+
+  /** "Get Started" — choose how the new workspace should be set up. */
+  const startGetStarted = useCallback(() => {
+    setView("onboard");
+  }, []);
+
+  const completeOnboarding = useCallback(async (mode: "fresh" | "sample") => {
+    saveWorkspaceState({ mode, startedAt: Date.now() });
+    setWorkspaceMode(mode);
+    setView("app");
+    try {
+      await setupWorkspaceDatabase(mode);
+    } catch {
+      // Seeding is best-effort; the workspace still opens (possibly empty).
+    }
   }, []);
 
   if (view === "landing") {
@@ -47,7 +91,8 @@ function Root() {
       <LandingPage
         theme={theme}
         onToggleTheme={() => changeThemeMode(theme === "light" ? "dark" : "light")}
-        onEnter={() => enterApp()}
+        onEnter={exploreDemo}
+        onGetStarted={startGetStarted}
         onSignUp={() => {
           setAuthMode("signup");
           setView("auth");
@@ -68,7 +113,20 @@ function Root() {
         onToggleTheme={() => changeThemeMode(theme === "light" ? "dark" : "light")}
         onBack={() => setView("landing")}
         onSwitchMode={setAuthMode}
-        onDone={(name) => enterApp(name)}
+        onDone={(name) => {
+          // After auth, still let the user pick fresh vs sample pages.
+          if (name !== undefined) setUser(name);
+          setView("onboard");
+        }}
+      />
+    );
+  }
+
+  if (view === "onboard") {
+    return (
+      <OnboardingScreen
+        onChoose={completeOnboarding}
+        onBack={() => setView("landing")}
       />
     );
   }
@@ -79,11 +137,69 @@ function Root() {
       themeMode={themeMode}
       onChangeThemeMode={changeThemeMode}
       userName={user}
+      workspaceMode={workspaceMode}
+      onWorkspaceModeChange={(mode) => {
+        setWorkspaceMode(mode);
+        if (mode === null) clearWorkspaceState();
+        else saveWorkspaceState({ mode, startedAt: Date.now() });
+      }}
+      onExitDemo={exitDemo}
       onSignOut={() => {
         setUser(null);
         setView("landing");
       }}
     />
+  );
+}
+
+interface OnboardingScreenProps {
+  onChoose: (mode: "fresh" | "sample") => void;
+  onBack: () => void;
+}
+
+function OnboardingScreen({ onChoose, onBack }: OnboardingScreenProps) {
+  return (
+    <div className="auth-page">
+      <Bands className="landing-bg" animated />
+      <div className="auth-shell" role="main">
+        <button type="button" className="auth-back-button" onClick={onBack}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>Back</span>
+        </button>
+        <div className="auth-card onboarding-card">
+          <div className="auth-card-head">
+            <span className="landing-brand-mark auth-brand-mark" aria-hidden="true" />
+            <div className="auth-card-title">
+              <h1>Set up your workspace</h1>
+              <p>How would you like to begin? You can always add or remove pages later.</p>
+            </div>
+          </div>
+          <div className="onboarding-options">
+            <button type="button" className="onboarding-option" onClick={() => onChoose("fresh")}>
+              <span className="onboarding-option-icon"><HardDrive size={18} aria-hidden="true" /></span>
+              <span className="onboarding-option-copy">
+                <strong>Start fresh</strong>
+                <span>An empty workspace with a single Home page. Clean slate, your own ideas.</span>
+              </span>
+            </button>
+            <button type="button" className="onboarding-option" onClick={() => onChoose("sample")}>
+              <span className="onboarding-option-icon"><BookOpen size={18} aria-hidden="true" /></span>
+              <span className="onboarding-option-copy">
+                <strong>Start with sample pages</strong>
+                <span>Includes the guided pages and example notes — great for seeing how Archeon works.</span>
+              </span>
+            </button>
+          </div>
+          <div className="auth-privacy">
+            <ShieldCheck size={13} aria-hidden="true" />
+            <span>
+              No account needed — your notes stay on this device. Sign in later only if you want
+              to sync across devices.
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

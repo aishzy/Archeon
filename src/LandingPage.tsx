@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Apple,
   ArrowRight,
+  Check,
   ChevronDown,
+  Download,
   GitFork,
   GraduationCap,
   Layers,
   Link2,
+  Monitor,
   Moon,
+  Package,
   Search,
+  Smartphone,
   Sparkles,
   Sun,
+  Terminal,
 } from "lucide-react";
 import Bands from "./BackgroundArt";
 
@@ -98,8 +105,66 @@ const steps = [
   },
 ];
 
+type Platform = "windows" | "macos" | "linux" | "unknown";
+
+function detectPlatform(): Platform {
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes("win")) return "windows";
+  if (ua.includes("mac")) return "macos";
+  if (ua.includes("linux") && !ua.includes("android")) return "linux";
+  return "unknown";
+}
+
+const platformLabels: Record<Platform, string> = {
+  windows: "Windows",
+  macos: "macOS",
+  linux: "Linux",
+  unknown: "Download",
+};
+
+interface DownloadTarget {
+  id: string;
+  label: string;
+  format: string;
+  note: string;
+  href: string;
+}
+
+/**
+ * Installer download links. Point these at your published release artifacts
+ * (e.g. a GitHub Releases page) once binaries are uploaded; until then they
+ * open the releases page so visitors can grab whatever is published.
+ */
+const releaseBase = "https://github.com/aishzy/Archeon/releases/latest/download";
+const releasesPage = "https://github.com/aishzy/Archeon/releases";
+
+const downloadTargets: Record<Platform, DownloadTarget[]> = {
+  windows: [
+    { id: "exe", label: "Windows", format: "Installer — .exe", note: "Windows 10/11, 64-bit", href: `${releaseBase}/Archeon_0.1.0_x64-setup.exe` },
+    { id: "msi", label: "MSI", format: "Package — .msi", note: "For enterprise deployment", href: `${releaseBase}/Archeon_0.1.0_x64_en-US.msi` },
+  ],
+  macos: [
+    { id: "dmg-aarch", label: "macOS", format: "Apple Silicon — .dmg", note: "M1/M2/M3/M4 Macs", href: `${releaseBase}/Archeon_0.1.0_aarch64.dmg` },
+    { id: "dmg-x64", label: "macOS", format: "Intel — .dmg", note: "Intel-based Macs", href: `${releaseBase}/Archeon_0.1.0_x64.dmg` },
+  ],
+  linux: [
+    { id: "appimage", label: "AppImage", format: "Portable — no install", note: "Runs on most distributions", href: `${releaseBase}/Archeon_0.1.0_amd64.AppImage` },
+    { id: "deb", label: "Debian / Ubuntu", format: "Package — .deb", note: "apt-based distributions", href: `${releaseBase}/Archeon_0.1.0_amd64.deb` },
+    { id: "rpm", label: "Fedora / RHEL", format: "Package — .rpm", note: "dnf/yum-based distributions", href: `${releaseBase}/Archeon_0.1.0-1.x86_64.rpm` },
+  ],
+  unknown: [
+    { id: "releases", label: "All downloads", format: "Releases page", note: "Windows, macOS & Linux builds", href: releasesPage },
+  ],
+};
+
 function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: LandingPageProps) {
   const year = useMemo(() => new Date().getFullYear(), []);
+  const [platform] = useState<Platform>(() => detectPlatform());
+  const [showAllDownloads, setShowAllDownloads] = useState(false);
+
+  const activeTargets = showAllDownloads
+    ? (["windows", "macos", "linux"] as const).flatMap((p) => downloadTargets[p])
+    : downloadTargets[platform];
 
   return (
     <div className="landing-page">
@@ -114,6 +179,7 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
         <nav className="landing-header-nav" aria-label="Landing">
           <a href="#features">Features</a>
           <a href="#how-it-works">How It Works</a>
+          <a href="#download">Download</a>
           <a href="#about">About</a>
         </nav>
         <div className="landing-header-actions">
@@ -158,10 +224,16 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
                 Explore Archeon
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
-              <a className="landing-outline-button landing-cta-large" href="#how-it-works">
-                See How It Works
+              <a className="landing-outline-button landing-cta-large" href="#download">
+                <Download size={16} aria-hidden="true" />
+                Download for {platformLabels[platform]}
               </a>
             </div>
+            <ul className="landing-hero-points">
+              <li><Check size={12} aria-hidden="true" /> Free forever</li>
+              <li><Check size={12} aria-hidden="true" /> Works fully offline</li>
+              <li><Check size={12} aria-hidden="true" /> Your notes stay on your device</li>
+            </ul>
           </div>
           <a className="landing-scroll-cue" href="#showcase" aria-label="Scroll to product showcase">
             <span>Scroll</span>
@@ -343,16 +415,103 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
           </ol>
         </section>
 
+        {/* ============ Download / Install ============ */}
+        <section id="download" className="landing-section landing-download">
+          <Reveal>
+            <p className="landing-download-eyebrow">
+              <Package size={13} aria-hidden="true" />
+              <span>INSTALL ANYWHERE</span>
+            </p>
+            <h2 className="landing-section-title">Take Archeon everywhere.</h2>
+            <p className="landing-section-subtitle">
+              A native app for your desktop — same workspace, same local-first notes, one
+              tiny installer. No account, no cloud, works completely offline.
+            </p>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <div className="landing-download-grid">
+              {activeTargets.map((target) => (
+                <a key={target.id} className="landing-download-card" href={target.href}>
+                  <span className="landing-download-card-icon">
+                    {target.id.includes("exe") || target.id.includes("msi") ? (
+                      <Monitor size={18} aria-hidden="true" />
+                    ) : target.id.startsWith("dmg") ? (
+                      <Apple size={18} aria-hidden="true" />
+                    ) : (
+                      <Package size={18} aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className="landing-download-card-body">
+                    <span className="landing-download-card-title">{target.label}</span>
+                    <span className="landing-download-card-format">{target.format}</span>
+                    <span className="landing-download-card-note">{target.note}</span>
+                  </span>
+                  <Download size={15} className="landing-download-card-arrow" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+
+            <div className="landing-download-meta">
+              <div className="landing-download-os-row">
+                {(["windows", "macos", "linux"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`landing-download-os-pill${(showAllDownloads || platform === p) && platform !== "unknown" && !showAllDownloads ? "" : ""}`}
+                    data-active={showAllDownloads || platform === p ? "true" : "false"}
+                    onClick={() => setShowAllDownloads(true)}
+                    aria-pressed={showAllDownloads || platform === p}
+                  >
+                    {p === "windows" ? <Monitor size={12} aria-hidden="true" /> : p === "macos" ? <Apple size={12} aria-hidden="true" /> : <Terminal size={12} aria-hidden="true" />}
+                    {platformLabels[p]}
+                  </button>
+                ))}
+              </div>
+              <p className="landing-download-fine">
+                Version 0.1.0 — about 4 MB installers (AppImage ~100 MB). Data lives on your
+                device, separate from any browser. Also runs in any modern browser — no
+                install needed.{" "}
+                <a href={releasesPage} target="_blank" rel="noreferrer">All releases</a>
+                {" · "}
+                <a href="#top" onClick={() => setShowAllDownloads(false)}>Show only my platform</a>
+              </p>
+              <div className="landing-download-badges">
+                <span className="landing-download-badge"><Check size={11} aria-hidden="true" /> Offline-ready</span>
+                <span className="landing-download-badge"><Check size={11} aria-hidden="true" /> Local-first</span>
+                <span className="landing-download-badge"><Check size={11} aria-hidden="true" /> No account required</span>
+              </div>
+            </div>
+          </Reveal>
+
+          <Reveal delay={180}>
+            <div className="landing-download-mobile">
+              <Smartphone size={16} aria-hidden="true" />
+              <p>
+                On mobile? Archeon's web app works in your browser today — use{" "}
+                <strong>Explore Archeon</strong> above, or add it to your home screen for an
+                app-like experience. Native mobile builds are on the roadmap.
+              </p>
+            </div>
+          </Reveal>
+        </section>
+
         {/* ============ Final CTA ============ */}
         <section className="landing-final-cta-section">
           <Bands className="landing-bg landing-bg-final" animated variant="final" />
           <Reveal>
             <h2>Your next idea starts here.</h2>
             <p>Build your knowledge. Connect your thinking. Discover what you can create.</p>
-            <button type="button" className="landing-primary-button landing-cta-large" onClick={onEnter}>
-              Start Exploring Archeon
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
+            <div className="landing-final-cta-row">
+              <button type="button" className="landing-primary-button landing-cta-large" onClick={onEnter}>
+                Start Exploring Archeon
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+              <a className="landing-outline-button landing-cta-large" href="#download">
+                <Download size={16} aria-hidden="true" />
+                Download the app
+              </a>
+            </div>
           </Reveal>
         </section>
 
@@ -370,6 +529,9 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
             </p>
             <p className="landing-footer-fine">
               © {year} Archeon — your notes stay on your device. Free prototype, no account required.
+              <span className="landing-footer-links">
+                <a href={releasesPage} target="_blank" rel="noreferrer">Releases</a>
+              </span>
             </p>
           </Reveal>
         </footer>

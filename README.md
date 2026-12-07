@@ -199,6 +199,10 @@ syncs data or devices; it is a convenience layer, not a cloud identity.
 
 - Node.js 20.19+ or 22.12+
 - npm
+- For native desktop builds: the Rust toolchain (via [rustup](https://rustup.rs))
+  plus each platform's Tauri prerequisites — on Linux, `webkit2gtk4.1-devel`,
+  `libappindicator-gtk3-devel`, `librsvg2-devel`, `openssl-devel`, and a C
+  compiler; on Windows and macOS, no extra system packages.
 
 ## Run locally
 
@@ -213,6 +217,43 @@ Open the local URL printed by Vite. To create and preview a production build:
 npm run build
 npm run preview
 ```
+
+## Desktop apps (Windows, macOS, Linux)
+
+Archeon ships as a native desktop app via [Tauri 2](https://v2.tauri.app/): the
+same web build runs in the OS webview, so it stays tiny (~4 MB installers) and
+all notes still live locally in IndexedDB inside the app's own storage — no
+server, no account, fully offline.
+
+Build installers on the platform you are on:
+
+```bash
+npm run tauri:build         # default bundles for the current OS
+npm run tauri:build:linux   # .deb, .rpm, and AppImage
+npm run tauri:build:windows # .exe (NSIS) and .msi
+```
+
+- **Linux** — produces `Archeon_0.1.0_amd64.deb`, `Archeon-0.1.0-1.x86_64.rpm`,
+  and a portable `Archeon_0.1.0_amd64.AppImage` in
+  `src-tauri/target/release/bundle/`.
+- **Windows** — run `npm run tauri:build:windows` on Windows (or via CI) to
+  produce an NSIS `.exe` installer and an `.msi`.
+- **macOS** — run `npm run tauri:build` on a Mac (or via CI) to produce a
+  `.dmg`/`.app` bundle.
+- **Flatpak** — a `--bundles flatpak` target is available once you set a
+  Flatpak build environment; Flathub distribution additionally needs a
+  submission manifest and review.
+- **Mobile** — the same Tauri 2 project can target iOS/Android with `tauri
+  ios init` / `tauri android init`, if desired later.
+
+For development with native hot-reload: `npm run tauri:dev`.
+
+Cross-platform releases (Windows `.exe` from Linux, macOS `.dmg` without a
+Mac) are best built in CI — e.g. GitHub Actions with `windows-latest`,
+`macos-latest`, and `ubuntu-latest` runners running `npm run tauri:build`.
+macOS distribution beyond personal use needs Apple code signing/notarization,
+and Windows installers can be code-signed to avoid SmartScreen warnings;
+neither is required for local or unsigned distribution.
 
 Pages, HTML-serialized editor content, hierarchy, and links are stored in the
 browser with IndexedDB. Local sign-in accounts live in localStorage and never

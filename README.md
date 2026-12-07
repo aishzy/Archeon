@@ -8,11 +8,18 @@ nested sidebar, edit structured content, link notes together, and explore
 those connections in Graph View. Your workspace stays in this browser; no
 cloud service is needed.
 
-The editor supports paragraphs, headings, lists, checklists, quotes, code
-blocks, dividers, tables, inline dates, and internal page links. Use `/` in an
-empty paragraph to open the block menu. Use the toolbar to move or delete the
-current block, or press `Ctrl/⌘+Shift+↑/↓` to reorder it and
-`Ctrl/⌘+Shift+Backspace` to delete it. Edits save automatically to IndexedDB.
+The editor supports paragraphs, headings, lists, checklists, quotes,
+callouts, code blocks, dividers, tables, inline dates, and internal page
+links. Use `/` in an empty paragraph to open the block menu — type to filter
+it, navigate with the arrow keys, and press `Enter` (or `Tab`) to insert.
+Callouts come in info, note, and warning styles; click their icon to cycle
+the style. Use the toolbar to move or delete the current block, the `⠿`
+handle beside a block for its actions menu (move, duplicate, delete), or
+press `Ctrl/⌘+Shift+↑/↓` to reorder, `Ctrl/⌘+Shift+Backspace` to delete,
+and `Ctrl/⌘+Shift+D` to duplicate the current block. Edits save
+automatically to IndexedDB and appear in Graph View a moment later. New
+sub-pages are automatically linked back to their parent ("Part of …" line),
+so the hierarchy shows up in backlinks and the graph immediately.
 Page options include favorites, duplication, archive, folders, tags, and
 nesting; backlinks appear below each page's content.
 

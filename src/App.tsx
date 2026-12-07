@@ -43,8 +43,11 @@ import TaskList from "@tiptap/extension-task-list";
 import { database, starterPages, getPlainText, type Page } from "./database";
 import KnowledgeGraph from "./KnowledgeGraph";
 import { PageDate } from "./PageDate";
+import { Callout } from "./Callout";
+import { BlockHandle, BLOCK_MENU_EVENT, type BlockMenuDetail } from "./BlockHandle";
 import { pageTemplates } from "./pageTemplates";
-import { deleteCurrentBlock, moveCurrentBlock } from "./blockCommands";
+import { SlashMenu, filterSlashItems } from "./SlashMenu";
+import { deleteCurrentBlock, duplicateCurrentBlock, moveCurrentBlock } from "./blockCommands";
 import { PageGlyph } from "./PageGlyph";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { PageRowMenu } from "./PageRowMenu";
@@ -118,6 +121,9 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const [pageMenuOpen, setPageMenuOpen] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState("");
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [blockMenu, setBlockMenu] = useState<{ index: number; left: number; top: number } | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [rowMenuPageId, setRowMenuPageId] = useState<string | null>(null);
@@ -134,6 +140,8 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const activeIdRef = useRef<string | null>(null);
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slashMenuOpenRef = useRef(false);
+  slashMenuOpenRef.current = slashMenuOpen;
   activeIdRef.current = activeId;
 
   useLayoutEffect(() => {
@@ -174,6 +182,50 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     }
   }, []);
 
+  const handleSlashKeydown = (event: KeyboardEvent): boolean | null => {
+    const items = filterSlashItems(slashQuery);
+    const pick = (direction: 1 | -1) => {
+      if (!items.length) return;
+      setSlashIndex((current) => (current + direction + items.length) % items.length);
+    };
+    if (event.key === "ArrowDown") {
+      pick(1);
+      return true;
+    }
+    if (event.key === "ArrowUp") {
+      pick(-1);
+      return true;
+    }
+    if (event.key === "Enter" || event.key === "Tab") {
+      const item = items[Math.min(slashIndex, items.length - 1)];
+      if (item) {
+        insertBlock(item.id);
+      } else {
+        setSlashMenuOpen(false);
+      }
+      return true;
+    }
+    if (event.key === "Escape") {
+      setSlashMenuOpen(false);
+      return true;
+    }
+    if (event.key === "Backspace") {
+      if (!slashQuery) {
+        setSlashMenuOpen(false);
+        return null;
+      }
+      setSlashQuery(slashQuery.slice(0, -1));
+      setSlashIndex(0);
+      return true;
+    }
+    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      setSlashQuery(slashQuery + event.key);
+      setSlashIndex(0);
+      return true;
+    }
+    return null;
+  };
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -192,6 +244,8 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         autolink: false,
         protocols: [{ scheme: "page", optionalSlashes: true }],
       }),
+      Callout,
+      BlockHandle,
     ],
     content: "",
     editorProps: {
@@ -200,6 +254,10 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         class: "tiptap-content",
       },
       handleKeyDown: (view, event) => {
+        if (slashMenuOpenRef.current) {
+          const handled = handleSlashKeydown(event);
+          if (handled !== null) return handled;
+        }
         if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === "ArrowUp") {
           return moveCurrentBlock(view, -1);
         }
@@ -209,10 +267,15 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === "Backspace") {
           return deleteCurrentBlock(view);
         }
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "d") {
+          return duplicateCurrentBlock(view);
+        }
         if (event.key === "/" && !event.shiftKey && view.state.selection.empty) {
           const { $from } = view.state.selection;
           if ($from.parent.isTextblock && $from.parent.textContent.length === 0) {
             setSlashMenuOpen(true);
+            setSlashQuery("");
+            setSlashIndex(0);
             return true;
           }
         }
@@ -280,6 +343,9 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     }
     setPageMenuOpen(false);
     setLinkMenuOpen(false);
+    setSlashMenuOpen(false);
+    setSlashQuery("");
+    setBlockMenu(null);
   }, [activePage?.id, editor]);
 
   useEffect(() => {
@@ -288,6 +354,28 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
     document.addEventListener("click", close);
     return () => document.removeEventListener("click", close);
   }, [userMenuOpen]);
+
+  useEffect(() => {
+    const openBlockMenu = (event: Event) => {
+      const detail = (event as CustomEvent<BlockMenuDetail>).detail;
+      const surface = document.querySelector(".editor-surface");
+      const bounds = surface?.getBoundingClientRect();
+      if (!bounds) return;
+      setBlockMenu({ index: detail.index, left: detail.rect.left - bounds.left, top: detail.rect.bottom - bounds.top + 4 });
+    };
+    window.addEventListener(BLOCK_MENU_EVENT, openBlockMenu);
+    return () => window.removeEventListener(BLOCK_MENU_EVENT, openBlockMenu);
+  }, []);
+
+  useEffect(() => {
+    if (!blockMenu) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-block-menu], .block-handle")) return;
+      setBlockMenu(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [blockMenu]);
 
   const navigateHomeRef = useRef<() => void>(() => {});
 
@@ -358,7 +446,20 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
 
   const createPage = async (templateId = "blank", parentId?: string) => {
     const template = pageTemplates.find((item) => item.id === templateId) ?? pageTemplates[0];
-    const content = template.content();
+    let content = template.content();
+    // A new sub-page links back to its parent so the relationship is visible
+    // in backlinks and the graph view from the moment it is created.
+    if (parentId) {
+      const parent = pages.find((item) => item.id === parentId);
+      if (parent && parent.id !== "home") {
+        const parentTitle = (parent.title || "Untitled")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+        content = `<p class="parent-link-line">Part of <a href="page://${parent.id}">${parentTitle}</a></p>${content}`;
+      }
+    }
     const now = Date.now();
     const page: Page = {
       id: crypto.randomUUID(),
@@ -631,12 +732,17 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       case "ordered": chain.toggleOrderedList().run(); break;
       case "checklist": chain.toggleTaskList().run(); break;
       case "quote": chain.toggleBlockquote().run(); break;
+      case "callout": chain.setCallout().selectParentNode().run(); break;
       case "code": chain.toggleCodeBlock().run(); break;
       case "divider": chain.setHorizontalRule().run(); break;
       case "table": chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); break;
       case "date": chain.insertContent({ type: "pageDate", attrs: { date: localDateValue() } }).run(); break;
+      case "link": setLinkMenuOpen(true); break;
+      case "duplicate": duplicateCurrentBlock(editor.view); break;
     }
     setSlashMenuOpen(false);
+    setSlashQuery("");
+    setSlashIndex(0);
   };
 
   const activeDescendantIds = activePage ? getDescendantIds(activePage.id, pages) : new Set<string>();
@@ -1269,23 +1375,59 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                   <div className="editor-placeholder">Loading editor…</div>
                 )}
                 {slashMenuOpen && (
-                  <div className="slash-menu" role="menu" aria-label="Insert a block">
-                    <div className="slash-menu-heading">INSERT BLOCK</div>
-                    {[
-                      ["paragraph", "Text"],
-                      ["heading1", "Heading 1"],
-                      ["heading2", "Heading 2"],
-                      ["bullet", "Bulleted list"],
-                      ["ordered", "Numbered list"],
-                      ["checklist", "Checklist"],
-                      ["quote", "Quote"],
-                      ["code", "Code block"],
-                      ["divider", "Divider"],
-                      ["table", "Table"],
-                      ["date", "Date / due date"],
-                    ].map(([block, label]) => (
-                      <button type="button" role="menuitem" key={block} onClick={() => insertBlock(block)}>{label}</button>
-                    ))}
+                  <SlashMenu
+                    query={slashQuery}
+                    activeIndex={slashIndex}
+                    linkTargetCount={livePages.filter((page) => page.id !== activePage?.id).length}
+                    onActiveIndexChange={setSlashIndex}
+                    onSelect={insertBlock}
+                  />
+                )}
+                {blockMenu && (
+                  <div
+                    className="block-menu"
+                    role="menu"
+                    aria-label="Block actions"
+                    style={{ top: blockMenu.top, left: blockMenu.left }}
+                    data-block-menu
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (editor) moveCurrentBlock(editor.view, -1);
+                        setBlockMenu(null);
+                      }}
+                    ><ArrowUp size={13} /> Move up</button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (editor) moveCurrentBlock(editor.view, 1);
+                        setBlockMenu(null);
+                      }}
+                    ><ArrowDown size={13} /> Move down</button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (editor) duplicateCurrentBlock(editor.view);
+                        setBlockMenu(null);
+                      }}
+                    ><Copy size={13} /> Duplicate</button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="block-menu-danger"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (editor) deleteCurrentBlock(editor.view);
+                        setBlockMenu(null);
+                      }}
+                    ><Trash2 size={13} /> Delete</button>
                   </div>
                 )}
               </div>

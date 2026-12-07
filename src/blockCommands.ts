@@ -42,3 +42,19 @@ export function deleteCurrentBlock(view: EditorView) {
   view.dispatch(transaction.scrollIntoView());
   return true;
 }
+
+export function duplicateCurrentBlock(view: EditorView) {
+  const { doc, selection, tr } = view.state;
+  const blocks: { node: ProseMirrorNode; position: number }[] = [];
+  doc.forEach((node, position) => blocks.push({ node, position }));
+  const current = blocks[selection.$from.index(0)];
+  if (!current) return false;
+
+  const copy = current.node.copy(current.node.content);
+  const insertAt = current.position + current.node.nodeSize;
+  const offsetInCurrent = selection.from - current.position;
+  const transaction = tr.insert(insertAt, copy);
+  transaction.setSelection(Selection.near(transaction.doc.resolve(insertAt + 1 + offsetInCurrent)));
+  view.dispatch(transaction.scrollIntoView());
+  return true;
+}

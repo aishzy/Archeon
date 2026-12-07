@@ -74,10 +74,24 @@ pinch to zoom, and select a point to open its page. Filter by folder or tag,
 control the optional node reveal, or reset the view. Folder and comma-separated
 tags are editable from each page's options. Dragged point positions are saved
 with their pages.
-Use the theme button in the top bar to switch between a bright writing canvas
-with a midnight sidebar and a near-black dark mode. Both use electric-blue and
-cyan highlights inspired by luminous flowing lines; the choice is remembered
-in this browser.
+Use the theme button in the top bar to choose a **Light**, **Dark**, or
+**System** theme. Light is a bright writing canvas with a midnight sidebar;
+dark is a near-black mode. Both use electric-blue and cyan highlights inspired
+by luminous flowing lines, and the choice is remembered in this browser.
+
+## Customization
+
+- **Workspace preferences** — the "Customize sidebar and defaults" button at
+  the bottom of the sidebar shows or hides the Favorites / Your pages
+  sections, reorders them, and sets the default page width and typography
+  for new pages. Saved to localStorage.
+- **Page covers** — every page can add one of six calm cover bands (Aurora,
+  Tide, Dusk, Mist, Ember, Graphite) from the "Add cover" button next to the
+  title; covers persist with the page.
+- **Per-page layout** — the page options menu (⋯) offers width and
+  typography overrides that take precedence over workspace defaults;
+  clicking the active value clears the override back to the default.
+- **Page icons** remain available from the icon button next to each title.
 
 ## Templates and collections
 

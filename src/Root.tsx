@@ -1,24 +1,40 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import App from "./App";
 import AuthPage, { type AuthMode } from "./AuthPage";
 import LandingPage from "./LandingPage";
 import { getSignedInAccount } from "./localAuth";
+import { loadThemeMode, saveThemeMode, type ThemeMode } from "./themeMode";
 
 type View = "landing" | "auth" | "app";
+
+function systemTheme(): "light" | "dark" {
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
 
 function Root() {
   const [view, setView] = useState<View>(() => (getSignedInAccount() ? "app" : "landing"));
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
   const [user, setUser] = useState<string | null>(() => getSignedInAccount()?.name ?? null);
 
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
   const [theme, setTheme] = useState<"light" | "dark">(() => {
-    const saved = window.localStorage.getItem("archeon-theme");
-    if (saved === "light" || saved === "dark") return saved;
-    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    const mode = loadThemeMode();
+    return mode === "system" ? systemTheme() : mode;
   });
 
-  const toggleTheme = useCallback(() => {
-    setTheme((current) => (current === "light" ? "dark" : "light"));
+  useEffect(() => {
+    if (themeMode !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = () => setTheme(systemTheme());
+    media.addEventListener("change", onChange);
+    setTheme(systemTheme());
+    return () => media.removeEventListener("change", onChange);
+  }, [themeMode]);
+
+  const changeThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeMode(mode);
+    saveThemeMode(mode);
+    setTheme(mode === "system" ? systemTheme() : mode);
   }, []);
 
   const enterApp = useCallback((name?: string) => {
@@ -30,7 +46,7 @@ function Root() {
     return (
       <LandingPage
         theme={theme}
-        onToggleTheme={toggleTheme}
+        onToggleTheme={() => changeThemeMode(theme === "light" ? "dark" : "light")}
         onEnter={() => enterApp()}
         onSignUp={() => {
           setAuthMode("signup");
@@ -49,7 +65,7 @@ function Root() {
       <AuthPage
         mode={authMode}
         theme={theme}
-        onToggleTheme={toggleTheme}
+        onToggleTheme={() => changeThemeMode(theme === "light" ? "dark" : "light")}
         onBack={() => setView("landing")}
         onSwitchMode={setAuthMode}
         onDone={(name) => enterApp(name)}
@@ -60,7 +76,8 @@ function Root() {
   return (
     <App
       theme={theme}
-      onToggleTheme={toggleTheme}
+      themeMode={themeMode}
+      onChangeThemeMode={changeThemeMode}
       userName={user}
       onSignOut={() => {
         setUser(null);

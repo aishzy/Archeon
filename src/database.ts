@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Collection } from "./collectionTypes";
+import type { PageWidth, Typography } from "./workspacePreferences";
 
 export interface Page {
   id: string;
@@ -12,6 +13,10 @@ export interface Page {
   tags?: string[];
   parentId?: string;
   icon?: string;
+  /** Optional cover treatment id from PAGE_COVERS. */
+  cover?: string;
+  /** Per-page layout overrides; falls back to workspace preferences. */
+  layout?: { width?: PageWidth; typography?: Typography };
   favorite?: boolean;
   archivedAt?: number;
   position?: { x: number; y: number };

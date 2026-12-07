@@ -21,6 +21,7 @@ import {
   LogOut,
   Menu,
   Minus,
+  Monitor,
   MoreHorizontal,
   Moon,
   PanelLeftClose,
@@ -56,8 +57,22 @@ import { PageGlyph } from "./PageGlyph";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { PageRowMenu } from "./PageRowMenu";
 import { IconPicker } from "./IconPicker";
+import { CoverPicker } from "./CoverPicker";
+import { PAGE_COVERS } from "./pageCovers";
+import { SidebarSettingsPopover } from "./SidebarSettingsPopover";
 import { PageLinkPicker, filterLinkPages, type LinkPickerPage } from "./PageLinkPicker";
 import { BrokenLink, brokenLinkKey } from "./BrokenLink";
+import {
+  loadPreferences,
+  savePreferences,
+  type SidebarSection,
+  type WorkspacePreferences,
+  type PageWidth,
+  type Typography,
+  PAGE_WIDTH_LABELS,
+  TYPOGRAPHY_LABELS,
+} from "./workspacePreferences";
+import type { ThemeMode } from "./themeMode";
 
 type Theme = "light" | "dark";
 
@@ -107,12 +122,13 @@ function getDescendantIds(parentId: string, pages: Page[]) {
 
 interface AppProps {
   theme: Theme;
-  onToggleTheme: () => void;
+  themeMode: ThemeMode;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   userName: string | null;
   onSignOut: () => void;
 }
 
-function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
+function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppProps) {
   const [pages, setPages] = useState<Page[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,6 +159,10 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       return new Set<string>();
     }
   });
+  const [preferences, setPreferences] = useState<WorkspacePreferences>(() => loadPreferences());
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
+  const [sidebarMenuOpen, setSidebarMenuOpen] = useState(false);
   const [title, setTitle] = useState("");
   const activeIdRef = useRef<string | null>(null);
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
@@ -159,7 +179,6 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       "content",
       theme === "dark" ? "#070b12" : "#f7f9fc",
     );
-    window.localStorage.setItem("archeon-theme", theme);
   }, [theme]);
 
   const persistPending = useCallback(async () => {
@@ -492,6 +511,26 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? `Couldn't save the page icon: ${reason.message}` : "Couldn't save the page icon.");
+    }
+  };
+
+  const setCover = async (page: Page, cover: string | undefined) => {
+    try {
+      await database.pages.update(page.id, { cover });
+      setPages((current) => current.map((item) => (item.id === page.id ? { ...item, cover } : item)));
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't save the page cover: ${reason.message}` : "Couldn't save the page cover.");
+    }
+  };
+
+  const setLayoutOverride = async (page: Page, layout: Page["layout"]) => {
+    try {
+      await database.pages.update(page.id, { layout });
+      setPages((current) => current.map((item) => (item.id === page.id ? { ...item, layout } : item)));
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't save the page layout: ${reason.message}` : "Couldn't save the page layout.");
     }
   };
 
@@ -1038,12 +1077,6 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         </div>
 
         <div className="pages-section">
-          <div className="section-heading">
-            <span>{showArchived ? "ARCHIVED PAGES" : "YOUR PAGES"}</span>
-            <button type="button" className="icon-button add-page-icon" onClick={() => setTemplateMenuOpen((open) => !open)} aria-label="Create a new page" title="New page" aria-expanded={templateMenuOpen}>
-              <Plus size={15} />
-            </button>
-          </div>
           <label className="search-field">
             <Search size={14} />
             <input
@@ -1058,18 +1091,33 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
               </button>
             )}
           </label>
-          {!showArchived && !search && favoritePages.length > 0 && (
-            <section className="favorites-section" aria-label="Favorite pages">
-              <div className="section-subheading">FAVORITES</div>
-              {favoritePages.map((page) => (
-                <button type="button" key={page.id} className={`nav-item favorite-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`} onClick={() => openPage(page.id)}>
-                  <PageGlyph icon={page.icon} favorite={page.favorite} size={13} />
-                  <span>{page.title || "Untitled"}</span>
-                </button>
-              ))}
-            </section>
-          )}
-          <nav className="page-list" aria-label="Your pages">
+          {preferences.sidebarSections.map((section: SidebarSection) => {
+            if (showArchived || search) {
+              if (section !== "pages") return null;
+            }
+            if (section === "favorites") {
+              if (showArchived || search || favoritePages.length === 0) return null;
+              return (
+                <section key="favorites" className="favorites-section" aria-label="Favorite pages">
+                  <div className="section-subheading">FAVORITES</div>
+                  {favoritePages.map((page) => (
+                    <button type="button" key={page.id} className={`nav-item favorite-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`} onClick={() => openPage(page.id)}>
+                      <PageGlyph icon={page.icon} favorite={page.favorite} size={13} />
+                      <span>{page.title || "Untitled"}</span>
+                    </button>
+                  ))}
+                </section>
+              );
+            }
+            return (
+              <Fragment key="pages">
+                <div className="section-heading">
+                  <span>{showArchived ? "ARCHIVED PAGES" : "YOUR PAGES"}</span>
+                  <button type="button" className="icon-button add-page-icon" onClick={() => setTemplateMenuOpen((open) => !open)} aria-label="Create a new page" title="New page" aria-expanded={templateMenuOpen}>
+                    <Plus size={15} />
+                  </button>
+                </div>
+                <nav className="page-list" aria-label="Your pages">
             {sidebarRows.length === 0 ? (
               <p className="no-results">{search ? "No matching pages" : "No pages yet"}</p>
             ) : (
@@ -1173,6 +1221,9 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
               })
             )}
           </nav>
+              </Fragment>
+            );
+          })}
           {!showArchived && <button type="button" className="new-page-link" onClick={() => setTemplateMenuOpen((open) => !open)} aria-expanded={templateMenuOpen}>
             <FilePlus2 size={14} />
             <span>New page or template</span>
@@ -1200,7 +1251,32 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         <div className="sidebar-footer">
           <span className="local-dot" />
           <span>Private on this device</span>
-          <MoreHorizontal size={15} className="footer-more" />
+          <div className="sidebar-menu">
+            <button
+              type="button"
+              className="icon-button footer-more"
+              aria-label="Customize sidebar and defaults"
+              title="Customize sidebar"
+              aria-haspopup="menu"
+              aria-expanded={sidebarMenuOpen}
+              onClick={(event) => {
+                event.stopPropagation();
+                setSidebarMenuOpen((open) => !open);
+              }}
+            >
+              <MoreHorizontal size={15} />
+            </button>
+            {sidebarMenuOpen && (
+              <SidebarSettingsPopover
+                preferences={preferences}
+                onChange={(next) => {
+                  setPreferences(next);
+                  savePreferences(next);
+                }}
+                onClose={() => setSidebarMenuOpen(false)}
+              />
+            )}
+          </div>
         </div>
       </aside>
 
@@ -1255,16 +1331,42 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
               <span>{saving ? "Saving" : "Saved"}</span>
             </div>
             <span className="topbar-divider" />
-            <button
-              type="button"
-              className="icon-button theme-toggle"
-              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-              aria-pressed={theme === "dark"}
-              title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-              onClick={onToggleTheme}
-            >
-              {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
-            </button>
+            <div className={`theme-menu ${themeMenuOpen ? "theme-menu-open" : ""}`}>
+              <button
+                type="button"
+                className="icon-button theme-toggle"
+                aria-label="Choose theme"
+                title="Choose theme"
+                aria-haspopup="menu"
+                aria-expanded={themeMenuOpen}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setThemeMenuOpen((open) => !open);
+                }}
+              >
+                {theme === "light" ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+              {themeMenuOpen && (
+                <div className="popover theme-popover" role="menu" aria-label="Theme">
+                  {(["light", "dark", "system"] as ThemeMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={themeMode === mode}
+                      className={`popover-action ${themeMode === mode ? "popover-action-active" : ""}`}
+                      onClick={() => {
+                        onChangeThemeMode(mode);
+                        setThemeMenuOpen(false);
+                      }}
+                    >
+                      {mode === "light" ? <Sun size={14} /> : mode === "dark" ? <Moon size={14} /> : <Monitor size={14} />}
+                      {mode === "light" ? "Light" : mode === "dark" ? "Dark" : "System"}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="user-menu">
               <button
                 type="button"
@@ -1312,8 +1414,15 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
             <button type="button" className="primary-button" onClick={() => void createPage()}><Plus size={15} /> Create a page</button>
           </main>
         ) : (
-          <main className="editor-area">
+          <main
+            className="editor-area"
+            data-page-width={activePage.layout?.width ?? preferences.pageWidth}
+            data-typography={activePage.layout?.typography ?? preferences.typography}
+          >
             <div className="editor-inner">
+              {activePage.cover && (
+                <div className={`page-cover cover-${activePage.cover}`} role="img" aria-label="Page cover" />
+              )}
               {activePage.id === "home" && (
                 <section className="welcome-panel">
                   <div className="welcome-copy">
@@ -1377,6 +1486,31 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                     />
                   </div>
                 )}
+                <button
+                  type="button"
+                  className="page-cover-button"
+                  aria-label={activePage.cover ? "Change page cover" : "Add a page cover"}
+                  title={activePage.cover ? "Change cover" : "Add cover"}
+                  aria-haspopup="dialog"
+                  aria-expanded={coverPickerOpen}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setCoverPickerOpen((open) => !open);
+                  }}
+                >
+                  {activePage.cover
+                    ? (PAGE_COVERS.find((cover) => cover.id === activePage.cover)?.label ?? "Change cover")
+                    : "Add cover"}
+                </button>
+                {coverPickerOpen && (
+                  <div className="page-menu-wrap" style={{ position: "relative" }}>
+                    <CoverPicker
+                      currentCover={activePage.cover}
+                      onPick={(cover) => void setCover(activePage, cover)}
+                      onClose={() => setCoverPickerOpen(false)}
+                    />
+                  </div>
+                )}
                 <input
                   className="document-title"
                   aria-label="Page title"
@@ -1429,6 +1563,54 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                           </label>
                           <button type="submit" className="organization-save">Save organization</button>
                         </form>
+                        <div className="page-menu-caption">PAGE LAYOUT</div>
+                        <div className="layout-controls">
+                          <div className="layout-row" role="radiogroup" aria-label="Page width">
+                            <span className="layout-row-label">Width</span>
+                            <div className="layout-options">
+                              {(["narrow", "normal", "wide"] as PageWidth[]).map((width) => (
+                                <button
+                                  key={width}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={(activePage.layout?.width ?? preferences.pageWidth) === width}
+                                  className={`layout-option ${(activePage.layout?.width ?? preferences.pageWidth) === width ? "layout-option-active" : ""}`}
+                                  onClick={() => {
+                                    void setLayoutOverride(activePage, {
+                                      ...(activePage.layout ?? {}),
+                                      width: (activePage.layout?.width ?? preferences.pageWidth) === width ? undefined : width,
+                                    });
+                                  }}
+                                >
+                                  {PAGE_WIDTH_LABELS[width]}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="layout-row" role="radiogroup" aria-label="Typography">
+                            <span className="layout-row-label">Text</span>
+                            <div className="layout-options">
+                              {(["compact", "comfortable", "spacious"] as Typography[]).map((option) => (
+                                <button
+                                  key={option}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={(activePage.layout?.typography ?? preferences.typography) === option}
+                                  className={`layout-option ${(activePage.layout?.typography ?? preferences.typography) === option ? "layout-option-active" : ""}`}
+                                  onClick={() => {
+                                    void setLayoutOverride(activePage, {
+                                      ...(activePage.layout ?? {}),
+                                      typography: (activePage.layout?.typography ?? preferences.typography) === option ? undefined : option,
+                                    });
+                                  }}
+                                >
+                                  {TYPOGRAPHY_LABELS[option]}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="layout-hint">Defaults come from your workspace preferences.</p>
+                        </div>
                         <div className="page-menu-actions">
                           <button type="button" className="popover-action" onClick={() => void toggleFavorite(activePage)}><Star size={14} fill={activePage.favorite ? "currentColor" : "none"} /> {activePage.favorite ? "Remove favorite" : "Add to favorites"}</button>
                           <button type="button" className="popover-action" onClick={() => void duplicatePage(activePage)}><Copy size={14} /> Duplicate page</button>

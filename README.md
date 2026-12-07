@@ -118,6 +118,30 @@ date; the tracker template ships title + select + text. This is a simple
 structured collection — it is not a spreadsheet, database, finance manager,
 or calendar.
 
+## Markdown import
+
+Use **Import Markdown** (in the "New page or template" menu, or the command
+panel) to turn a `.md` file into a new editable page. The filename becomes
+the initial title unless the file's YAML frontmatter has a `title`.
+
+Supported syntax: headings (levels beyond 3 import as the closest supported
+level), paragraphs, bold/italic/strikethrough/inline code, bulleted and
+numbered lists, `- [ ]` checklists, quotes, fenced code blocks, `---`
+dividers, GFM tables, `[[wikilinks]]`, `[[Title|alias]]` links, regular
+links, and `> [!info]` / `> [!note]` / `> [!warning]` callouts.
+
+Frontmatter is preserved: `title` sets the page title, `icon` (an emoji)
+sets the page icon, `tags` becomes page tags, and any other fields are kept
+in a visible "Imported properties" callout so nothing is silently discarded.
+
+Wikilinks resolve against existing page titles (case-insensitive). Links to
+pages that don't exist prompt you to create them as empty placeholder pages
+(say no and they stay as clearly-styled unresolved links). Importing a file
+whose title matches an existing page asks before replacing anything — cancel
+imports it as a separate new page instead. Relative links like
+`[spec](specs/spec.md)` have no file system to resolve against, so they
+import as visible plain text. Export to Markdown is not implemented yet.
+
 ## Landing page and local accounts
 
 The app starts at a dark, sleek landing page with a glossy iridescent

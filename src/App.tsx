@@ -19,6 +19,7 @@ import {
   ListOrdered,
   LoaderCircle,
   LogOut,
+  FileUp,
   Menu,
   Minus,
   Monitor,
@@ -62,6 +63,7 @@ import { PAGE_COVERS } from "./pageCovers";
 import { SidebarSettingsPopover } from "./SidebarSettingsPopover";
 import { PageLinkPicker, filterLinkPages, type LinkPickerPage } from "./PageLinkPicker";
 import { BrokenLink, brokenLinkKey } from "./BrokenLink";
+import { parseMarkdown, type MarkdownParseResult } from "./markdownToHtml";
 import { CommandPanel, type CommandItem } from "./CommandPanel";
 import { ShortcutHelpDialog } from "./ShortcutHelpDialog";
 import { SHORTCUTS, BLOCK_SHORTCUT_KEYS } from "./shortcuts";
@@ -155,6 +157,9 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   const [commandPanelOpen, setCommandPanelOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [rowMenuPageId, setRowMenuPageId] = useState<string | null>(null);
+  const [markdownImport, setMarkdownImport] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
+  const [importFileInputOpen, setImportFileInputOpen] = useState(false);
+  const markdownImportTimer = useRef<number | null>(null);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => {
     try {
@@ -275,7 +280,9 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
       Link.configure({
         openOnClick: false,
         autolink: false,
-        protocols: [{ scheme: "page", optionalSlashes: true }],
+        // `page` = internal links; `wiki` = unresolved links imported from
+        // Markdown [[wikilinks]], preserved as visibly broken until resolved.
+        protocols: [{ scheme: "page", optionalSlashes: true }, { scheme: "wiki", optionalSlashes: true }],
       }),
       Callout,
       BlockHandle,
@@ -708,6 +715,161 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
   };
   createPageRef.current = createPage;
 
+  const filenameToTitle = (filename: string) => {
+    const withoutExtension = filename.replace(/\.md$/i, "");
+    return (withoutExtension.trim() || "Imported page")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
+  const dismissImportFeedback = () => {
+    if (markdownImportTimer.current) window.clearTimeout(markdownImportTimer.current);
+    markdownImportTimer.current = null;
+    setMarkdownImport({ busy: false, message: null });
+  };
+
+  const showImportFeedback = (message: string) => {
+    if (markdownImportTimer.current) window.clearTimeout(markdownImportTimer.current);
+    markdownImportTimer.current = window.setTimeout(() => {
+      markdownImportTimer.current = null;
+      setMarkdownImport({ busy: false, message: null });
+    }, 5000);
+    setMarkdownImport({ busy: false, message });
+  };
+
+  const notifyImportError = (message: string) => {
+    if (markdownImportTimer.current) window.clearTimeout(markdownImportTimer.current);
+    markdownImportTimer.current = null;
+    setMarkdownImport({ busy: false, message: null });
+    setError(message);
+  };
+
+  /**
+   * Imports one Markdown file as a new page.
+   *
+   * - Resolves [[wikilinks]] against existing page titles; missing targets
+   *   are offered as new placeholder pages.
+   * - Frontmatter fields map to page properties (icon, tags); everything else
+   *   is preserved as a visible "Imported properties" block.
+   * - Relative links stay plain text (no server to resolve them against);
+   *   this is stated in the completion feedback.
+   */
+  const importMarkdownFile = async (file: File) => {
+    setMarkdownImport({ busy: true, message: null });
+    try {
+      const text = await file.text();
+      const fallbackTitle = filenameToTitle(file.name);
+
+      // First pass with no targets to discover wikilinks, then resolve them
+      // against existing pages and let the user create placeholders for the rest.
+      const discovered = parseMarkdown(text, new Map());
+      const titleMap = new Map<string, string>();
+      for (const page of pages) {
+        if (page.title) titleMap.set(page.title.toLowerCase(), page.id);
+      }
+      const unresolved = new Map<string, string>();
+      for (const link of discovered.wikiLinks) {
+        const target = link.source.split("|")[0].trim().toLowerCase();
+        if (target && !titleMap.has(target)) unresolved.set(target, link.source.split("|")[0].trim());
+      }
+      if (unresolved.size > 0) {
+        const names = [...unresolved.values()];
+        const confirmed = window.confirm(
+          `This document links to ${names.length === 1 ? `a page that doesn't exist yet` : `${names.length} pages that don't exist yet`}:\n\n${names.map((name) => `• ${name}`).join("\n")}\n\nCreate ${names.length === 1 ? "it" : "them"} as new empty pages now? Choose Cancel to keep the links unresolved.`,
+        );
+        if (confirmed) {
+          for (const [key, name] of unresolved) {
+            const page: Page = {
+              id: crypto.randomUUID(),
+              title: name,
+              content: "<p></p>",
+              links: [],
+              order: pages.length + unresolved.size + 1,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+            await database.pages.add(page);
+            titleMap.set(key, page.id);
+          }
+        }
+      }
+
+      // Second pass: wikilinks now resolve against existing + placeholder pages.
+      const parsed: MarkdownParseResult = parseMarkdown(text, titleMap);
+
+      const frontmatterTitle = parsed.frontmatter.title?.trim();
+      const rawTitle = frontmatterTitle || fallbackTitle;
+      const existing = pages.find((page) => page.title.toLowerCase() === rawTitle.toLowerCase());
+      if (existing) {
+        const overwrite = window.confirm(
+          `A page named “${existing.title}” already exists.\n\nImport anyway as a new page, or replace the existing page's content?\n\nOK — replace “${existing.title}”\nCancel — import as a separate new page`,
+        );
+        if (overwrite) {
+          if (!await persistPending()) return;
+          await database.pages.update(existing.id, { content: parsed.html, links: extractPageLinks(parsed.html), updatedAt: Date.now() });
+          setPages((current) => current.map((item) => (item.id === existing.id ? { ...item, content: parsed.html, links: extractPageLinks(parsed.html), updatedAt: Date.now() } : item)));
+          setActiveId(existing.id);
+          setGraphOpen(false);
+          setMobileSidebarOpen(false);
+          showImportFeedback(`Updated “${existing.title}” from ${file.name}.`);
+          return;
+        }
+      }
+
+      const supported = new Set(["title", "icon", "tags"]);
+      const extra = Object.entries(parsed.frontmatter)
+        .filter(([key]) => !supported.has(key) && parsed.frontmatter[key])
+        .map(([key, value]) => `${key}: ${value}`);
+      const summary: string[] = [];
+      if (parsed.wikiLinks.length > 0) summary.push(`${parsed.wikiLinks.length} link${parsed.wikiLinks.length === 1 ? "" : "s"}`);
+      if (extra.length > 0) summary.push(`${extra.length} propert${extra.length === 1 ? "y" : "ies"}`);
+      const relativePattern = /\[([^\]]+)\]\((?!https?:\/\/|page:|mailto:|#)[^)]*\)/g;
+      const relativeCount = (text.match(relativePattern) || []).length;
+      if (relativeCount > 0) summary.push(`${relativeCount} relative link${relativeCount === 1 ? "" : "s"} kept as text`);
+
+      const propertiesBlock = extra.length
+        ? `<div data-callout="true" data-variant="note"><p><strong>Imported properties</strong></p>${extra.map((item) => `<p>${item}</p>`).join("")}</div>`
+        : "";
+      const now = Date.now();
+      const importId = crypto.randomUUID();
+      const page: Page = {
+        id: importId,
+        title: rawTitle,
+        content: `${propertiesBlock}${parsed.html || "<p></p>"}`,
+        links: extractPageLinks(`${propertiesBlock}${parsed.html}`),
+        icon: parsed.frontmatter.icon?.trim() || undefined,
+        tags: parsed.frontmatter.tags?.split(",").map((tag) => tag.trim()).filter(Boolean),
+        order: pages.length ? Math.max(...pages.map((item) => item.order)) + 1 : 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (!await persistPending()) return;
+      await database.pages.add(page);
+      setPages((current) => [...current, page].sort((a, b) => a.order - b.order));
+      setActiveId(importId);
+      setGraphOpen(false);
+      setMobileSidebarOpen(false);
+      setShowArchived(false);
+      setTemplateMenuOpen(false);
+      showImportFeedback(
+        `Imported “${rawTitle}”${summary.length ? ` — ${summary.join(", ")}` : ""}.`,
+      );
+    } catch (reason) {
+      notifyImportError(
+        reason instanceof Error ? `Couldn't import ${file.name}: ${reason.message}` : `Couldn't import ${file.name}. Is it a valid Markdown file?`,
+      );
+    }
+  };
+  const importMarkdownFileRef = useRef(importMarkdownFile);
+  importMarkdownFileRef.current = importMarkdownFile;
+
+  const handleImportFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void importMarkdownFileRef.current(file);
+  };
+
   const updateCollection = async (collection: Collection) => {
     if (!activePage || !activePage.collection) return;
     try {
@@ -1069,6 +1231,13 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         shortcut: SHORTCUTS.newPage,
         Icon: FilePlus2,
         run: () => createPageRef.current?.(),
+      },
+      {
+        id: "import-markdown",
+        label: "Import Markdown file",
+        keywords: "import markdown md file upload open",
+        Icon: FileUp,
+        run: () => setImportFileInputOpen(true),
       },
       {
         id: "go-home",
@@ -1456,6 +1625,17 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           </button>}
           {templateMenuOpen && !showArchived && (
             <div className="template-picker" role="menu" aria-label="Choose a page template">
+              <button type="button" role="menuitem" onClick={() => {
+                setTemplateMenuOpen(false);
+                setImportFileInputOpen(true);
+              }}>
+                <FileUp size={14} />
+                <span>
+                  <strong>Import Markdown</strong>
+                  <small>Turn a .md file into a page</small>
+                </span>
+              </button>
+              <div className="page-row-menu-separator" />
               {pageTemplates.map((template) => {
                 const meta = templateMeta.find((item) => item.id === template.id);
                 return (
@@ -1665,6 +1845,30 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
           <div className="error-banner" role="alert">
             <span>{error}</span>
             <button type="button" className="icon-button" onClick={() => setError(null)} aria-label="Dismiss error"><X size={15} /></button>
+          </div>
+        )}
+
+        <input
+          type="file"
+          accept=".md,.markdown,text/markdown"
+          className="sr-only-import-input"
+          aria-label="Import a Markdown file as a new page"
+          onChange={handleImportFileChange}
+          ref={(element) => {
+            if (importFileInputOpen && element) {
+              setImportFileInputOpen(false);
+              element.click();
+            }
+          }}
+        />
+
+        {(markdownImport.busy || markdownImport.message) && (
+          <div className="import-banner" role="status" aria-live="polite">
+            {markdownImport.busy ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : <FileUp size={15} aria-hidden="true" />}
+            <span>{markdownImport.busy ? "Importing Markdown…" : markdownImport.message}</span>
+            {!markdownImport.busy && (
+              <button type="button" className="icon-button" onClick={dismissImportFeedback} aria-label="Dismiss import message"><X size={15} /></button>
+            )}
           </div>
         )}
 
@@ -1979,11 +2183,19 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                   const target = event.target;
                   if (!(target instanceof HTMLElement)) return;
                   const anchor = target.closest<HTMLAnchorElement>('a[href^="page://"]');
-                  if (!anchor) return;
-                  event.preventDefault();
-                  const id = anchor.getAttribute("href")?.slice("page://".length);
-                  if (id && pages.some((page) => page.id === id)) openPage(id);
-                  else setError("That page no longer exists — the link is broken.");
+                  if (anchor) {
+                    event.preventDefault();
+                    const id = anchor.getAttribute("href")?.slice("page://".length);
+                    if (id && pages.some((page) => page.id === id)) openPage(id);
+                    else setError("That page no longer exists — the link is broken.");
+                    return;
+                  }
+                  const wikiAnchor = target.closest<HTMLAnchorElement>('a[href^="wiki://"]');
+                  if (wikiAnchor) {
+                    event.preventDefault();
+                    const name = decodeURIComponent(wikiAnchor.getAttribute("href")?.slice("wiki://".length) ?? "");
+                    setError(name ? `No page named “${name}” exists yet — create it, then re-link from the editor.` : "This link has no target yet.");
+                  }
                 }}
               >
                 {editor ? (

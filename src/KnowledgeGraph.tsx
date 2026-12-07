@@ -38,8 +38,28 @@ type PointerDrag = {
 };
 type CanvasEvent = { currentTarget: HTMLCanvasElement; clientX: number; clientY: number };
 
-const folderPalette = ["#7b9ca4", "#8798a6", "#a18f81", "#839686", "#9187a0", "#9d9a77"];
-const graphBackground = "#0b0d0f";
+const folderPaletteDark = ["#7b9ca4", "#8798a6", "#a18f81", "#839686", "#9187a0", "#9d9a77"];
+const folderPaletteLight = ["#4a90d9", "#7a6fd0", "#c98a5a", "#5aa87a", "#b06bb5", "#b5a44a"];
+const graphTheme = {
+  light: {
+    background: "#f7f9fc",
+    linkActive: "#2870c9",
+    linkIdle: "#a8b6c7",
+    labelFocused: "#2c3e57",
+    labelIdle: "#5c6b80",
+    palette: folderPaletteLight,
+  },
+  dark: {
+    background: "#0b0d0f",
+    linkActive: "#91a5a8",
+    linkIdle: "#596167",
+    labelFocused: "#c5d0cf",
+    labelIdle: "#9ca6a6",
+    palette: folderPaletteDark,
+  },
+} as const;
+
+export type GraphTheme = keyof typeof graphTheme;
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -73,11 +93,13 @@ export default function KnowledgeGraph({
   onOpenPage,
   onPositionChange,
   activeId,
+  theme = "dark",
 }: {
   pages: Page[];
   onOpenPage: (id: string) => void;
   onPositionChange: (id: string, position: Point) => void;
   activeId: string | null;
+  theme?: GraphTheme;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simulationRef = useRef<Simulation<GraphNode, GraphLink> | null>(null);
@@ -105,6 +127,8 @@ export default function KnowledgeGraph({
   const [visibleCount, setVisibleCount] = useState(pages.length);
   const [revealing, setRevealing] = useState(false);
   const [keyboardIndex, setKeyboardIndex] = useState(() => Math.max(0, pages.findIndex((page) => page.id === activeId)));
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const folders = useMemo(
     () => [...new Set(pages.map((page) => page.folder?.trim() || (page.id === "home" ? "Home" : "Unfiled")))].sort(),
@@ -132,6 +156,8 @@ export default function KnowledgeGraph({
   revealingRef.current = revealing;
   const keyboardFocusedPage = filteredPages[Math.min(keyboardIndex, Math.max(filteredPages.length - 1, 0))];
   keyboardFocusIdRef.current = keyboardFocusedPage?.id ?? activeId;
+
+  const palette = graphTheme[theme].palette;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -161,7 +187,7 @@ export default function KnowledgeGraph({
 
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    context.fillStyle = graphBackground;
+    context.fillStyle = graphTheme[themeRef.current].background;
     context.fillRect(0, 0, width, height);
 
     const { x: offsetX, y: offsetY, scale } = transformRef.current;
@@ -204,7 +230,7 @@ export default function KnowledgeGraph({
         to.x,
         to.y,
       );
-      context.strokeStyle = activeLink ? "#91a5a8" : "#596167";
+      context.strokeStyle = activeLink ? graphTheme[themeRef.current].linkActive : graphTheme[themeRef.current].linkIdle;
       context.globalAlpha = focusId ? (activeLink ? 0.52 : 0.11) : 0.24;
       context.stroke();
     });
@@ -285,13 +311,13 @@ export default function KnowledgeGraph({
           }
         }
         context.globalAlpha = alpha;
-        context.fillStyle = node.id === focusId ? "#c5d0cf" : "#9ca6a6";
+        context.fillStyle = node.id === focusId ? graphTheme[themeRef.current].labelFocused : graphTheme[themeRef.current].labelIdle;
         context.fillText(node.title, left, point.y, 150);
       });
     }
 
     context.globalAlpha = 1;
-  }, [activeId, labelsVisible]);
+  }, [activeId, labelsVisible, theme]);
 
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -322,7 +348,7 @@ export default function KnowledgeGraph({
 
   useEffect(() => {
     const foldersInView = [...new Set(filteredPages.map((page) => page.folder?.trim() || (page.id === "home" ? "Home" : "Unfiled")))].sort();
-    const folderColors = new Map(foldersInView.map((folder, index) => [folder, folderPalette[index % folderPalette.length]]));
+    const folderColors = new Map(foldersInView.map((folder, index) => [folder, palette[index % palette.length]]));
     const degree = new Map(filteredPages.map((page) => [page.id, 0]));
     const pageIds = new Set(filteredPages.map((page) => page.id));
     const graphLinks: GraphLink[] = [];
@@ -347,7 +373,7 @@ export default function KnowledgeGraph({
         title: page.title || "Untitled",
         folder,
         tags: page.tags ?? [],
-        color: folderColors.get(folder) ?? folderPalette[0],
+        color: folderColors.get(folder) ?? palette[0],
         degree: degree.get(page.id) ?? 0,
         x: oldPosition?.x ?? page.graphPosition?.x ?? Math.cos(angle) * radius,
         y: oldPosition?.y ?? page.graphPosition?.y ?? Math.sin(angle) * radius,
@@ -402,7 +428,7 @@ export default function KnowledgeGraph({
       simulation.stop();
       if (simulationRef.current === simulation) simulationRef.current = null;
     };
-  }, [filteredPages, pages, reducedMotion]);
+  }, [filteredPages, pages, palette, reducedMotion]);
 
   useEffect(() => {
     const nextCount = filteredPages.length;

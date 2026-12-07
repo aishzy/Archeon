@@ -2028,7 +2028,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
         )}
 
         {graphOpen ? (
-          <KnowledgeGraph pages={livePages} onOpenPage={openPage} onPositionChange={saveGraphPosition} activeId={activeId} />
+          <KnowledgeGraph pages={livePages} onOpenPage={openPage} onPositionChange={saveGraphPosition} activeId={activeId} theme={theme} />
         ) : !activePage ? (
           <main className="no-page-state">
             <div className="empty-icon"><FileText size={21} /></div>

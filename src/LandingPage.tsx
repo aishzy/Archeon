@@ -593,15 +593,15 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
             <h2>Your next idea starts here.</h2>
             <p>Build your knowledge. Connect your thinking. Discover what you can create.</p>
             <div className="landing-final-cta-row">
-              <button type="button" className="landing-primary-button landing-cta-large" onClick={onGetStarted}>
+              <button type="button" className="landing-primary-button landing-cta-large landing-cta-row-btn" onClick={onGetStarted}>
                 Start your workspace
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
-              <button type="button" className="landing-outline-button landing-cta-large" onClick={onEnter}>
+              <button type="button" className="landing-outline-button landing-cta-large landing-cta-row-btn" onClick={onEnter}>
                 <Sparkles size={16} aria-hidden="true" />
                 Try the live demo
               </button>
-              <a className="landing-ghost-button landing-cta-large" href="#download">
+              <a className="landing-ghost-button landing-cta-large landing-cta-row-btn" href="#download">
                 <Download size={16} aria-hidden="true" />
                 Download the app
               </a>

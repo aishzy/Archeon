@@ -1439,13 +1439,27 @@ button.home-card:hover .card-decoration { color: var(--accent); transform: trans
   from { transform: scale(1.04) translateX(-0.6%); }
   to { transform: scale(1.07) translateX(0.6%); }
 }
-/* Final-CTA variant: positioned within its section, softened more */
-.landing-bg-final.arch-photo-bg { position: absolute; }
-.landing-bg-final.arch-photo-bg img { animation: none; }
-.landing-bg-final.arch-photo-bg::after {
+/* Final-CTA variant: soft animated aurora glow that dissolves into the page
+   background — no static photo rectangle with visible edges. */
+.landing-bg-final.arch-photo-bg img { display: none; }
+.landing-bg-final.arch-photo-bg::before {
+  position: absolute;
+  inset: -28% -8%;
+  content: "";
+  pointer-events: none;
   background:
-    radial-gradient(ellipse 90% 70% at 50% 40%, transparent 0%, rgba(2, 4, 10, 0.3) 50%, rgba(2, 4, 10, 0.7) 100%),
-    linear-gradient(180deg, #02040a 0%, transparent 22%, transparent 78%, #02040a 100%);
+    radial-gradient(ellipse 36% 52% at 30% 46%, rgba(66, 217, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 42% 58% at 62% 50%, rgba(47, 116, 255, 0.16), transparent 72%),
+    radial-gradient(ellipse 28% 38% at 82% 40%, rgba(134, 100, 255, 0.10), transparent 70%);
+  filter: blur(26px);
+  animation: cta-aurora-drift 18s ease-in-out infinite alternate;
+}
+@keyframes cta-aurora-drift {
+  from { transform: translateX(-2.5%) scale(1); opacity: 0.8; }
+  to { transform: translateX(2.5%) scale(1.07); opacity: 1; }
+}
+.landing-bg-final.arch-photo-bg::after {
+  background: linear-gradient(180deg, #02040a 0%, transparent 20%, transparent 80%, #02040a 100%);
 }
 
 /* Skip link */
@@ -2111,8 +2125,29 @@ button.home-card:hover .card-decoration { color: var(--accent); transform: trans
   font-weight: 500;
   letter-spacing: -1px;
   color: #f4f8ff;
+  text-shadow: 0 2px 30px rgba(2, 8, 24, 0.65);
 }
-.landing-final-cta-section p { max-width: 480px; margin: 0 auto 28px; color: #b6c5da; font-size: 14px; line-height: 1.6; }
+.landing-final-cta-section p { max-width: 480px; margin: 0 auto 28px; color: #b6c5da; font-size: 14px; line-height: 1.6; text-shadow: 0 1px 18px rgba(2, 8, 24, 0.55); }
+.landing-final-cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.landing-cta-row-btn { position: relative; overflow: hidden; }
+.landing-cta-row-btn::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.22) 48%, transparent 66%);
+  transform: translateX(-110%);
+  transition: transform 620ms ease;
+}
+.landing-cta-row-btn:hover::after { transform: translateX(110%); }
+.landing-cta-row-btn svg { transition: transform 220ms ease; }
+.landing-cta-row-btn:hover svg { transform: translateX(2px) scale(1.06); }
+.landing-final-cta-section .landing-ghost-button:hover,
+.landing-final-cta-section .landing-outline-button:hover,
+.landing-final-cta-section .landing-primary-button:hover {
+  border-color: rgba(66, 217, 255, 0.55);
+  box-shadow: 0 10px 30px rgba(20, 120, 220, 0.28);
+}
 
 .landing-footer { width: min(100% - 40px, 980px); margin: 0 auto; padding: 54px 0 34px; text-align: center; }
 .landing-footer-brand { display: flex; justify-content: center; align-items: center; gap: 9px; margin-bottom: 8px; color: #dfe9f8; font-family: Georgia, serif; font-size: 15px; }
@@ -2290,10 +2325,14 @@ button.home-card:hover .card-decoration { color: var(--accent); transform: trans
 :root[data-theme="light"] .arch-photo-bg::after {
   background: radial-gradient(ellipse 120% 90% at 50% 42%, transparent 0%, rgba(255, 255, 255, 0.12) 60%, rgba(255, 255, 255, 0.45) 100%);
 }
-:root[data-theme="light"] .arch-photo-bg-final.arch-photo-bg::after {
+:root[data-theme="light"] .arch-photo-bg-final.arch-photo-bg::before {
   background:
-    radial-gradient(ellipse 90% 70% at 50% 40%, transparent 0%, rgba(255, 255, 255, 0.45) 50%, rgba(253, 253, 254, 0.88) 100%),
-    linear-gradient(180deg, #fdfdfe 0%, transparent 22%, transparent 78%, #fdfdfe 100%);
+    radial-gradient(ellipse 36% 52% at 30% 46%, rgba(14, 165, 233, 0.14), transparent 70%),
+    radial-gradient(ellipse 42% 58% at 62% 50%, rgba(120, 160, 255, 0.16), transparent 72%),
+    radial-gradient(ellipse 28% 38% at 82% 40%, rgba(160, 140, 255, 0.12), transparent 70%);
+}
+:root[data-theme="light"] .arch-photo-bg-final.arch-photo-bg::after {
+  background: linear-gradient(180deg, #fdfdfe 0%, transparent 20%, transparent 80%, #fdfdfe 100%);
 }
 
 /* Header + hero */
@@ -2669,7 +2708,7 @@ button.home-card:hover .card-decoration { color: var(--accent); transform: trans
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .arch-photo-bg-animated img, .landing-graph-drift, .landing-scroll-cue { animation: none; }
+  .arch-photo-bg-animated img, .landing-graph-drift, .landing-scroll-cue, .landing-bg-final.arch-photo-bg::before { animation: none; }
   .landing-page { scroll-behavior: auto; }
   .landing-reveal { opacity: 1; transform: none; transition: none; }
   .landing-feature-card, .landing-primary-button, .landing-outline-button { transition: none; }

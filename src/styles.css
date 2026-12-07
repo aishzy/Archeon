@@ -1954,8 +1954,18 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
   transform-origin: top right;
   animation: menu-pop 120ms ease-out;
 }
+.page-row-menu-flip {
+  top: auto;
+  bottom: 0;
+  transform-origin: bottom right;
+  animation-name: menu-pop-up;
+}
 @keyframes menu-pop {
   from { opacity: 0; transform: scale(0.96) translateY(-2px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes menu-pop-up {
+  from { opacity: 0; transform: scale(0.96) translateY(2px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 @keyframes popover-rise {

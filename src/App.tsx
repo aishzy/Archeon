@@ -1409,18 +1409,31 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
     }
     const rows: { page: Page; depth: number; hasChildren: boolean }[] = [];
     const visited = new Set<string>();
+    // Descendants hidden behind a collapsed ancestor must not reappear via the orphan fallback below.
+    const suppressed = new Set<string>();
+    const suppressDescendants = (page: Page) => {
+      for (const child of childrenByParent.get(page.id) ?? []) {
+        suppressed.add(child.id);
+        suppressDescendants(child);
+      }
+    };
     const visit = (page: Page, depth: number) => {
       if (visited.has(page.id)) return;
       visited.add(page.id);
       const hasChildren = (childrenByParent.get(page.id) ?? []).length > 0;
       rows.push({ page, depth, hasChildren });
-      if (collapsedIds.has(page.id)) return;
+      if (collapsedIds.has(page.id)) {
+        suppressDescendants(page);
+        return;
+      }
       for (const child of childrenByParent.get(page.id) ?? []) visit(child, depth + 1);
     };
     for (const page of sorted) {
       if (!page.parentId || !ids.has(page.parentId)) visit(page, 0);
     }
-    for (const page of sorted) visit(page, 0);
+    for (const page of sorted) {
+      if (!suppressed.has(page.id)) visit(page, 0);
+    }
     return rows;
   }, [search, showArchived, visiblePages, collapsedIds]);
   const favoritePages = livePages.filter((page) => page.favorite && !search.trim());

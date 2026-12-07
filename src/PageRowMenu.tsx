@@ -32,9 +32,21 @@ export function PageRowMenu({
   onClose,
 }: PageRowMenuProps) {
   const [renaming, setRenaming] = useState(false);
+  const [flipUp, setFlipUp] = useState(false);
   const [draftTitle, setDraftTitle] = useState(page.title || "");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Flip the menu above the row when it would overflow its scroll container or the viewport.
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    const bounds = menu.getBoundingClientRect();
+    const scroller = menu.closest(".page-list") ?? null;
+    const scrollerRect = scroller?.getBoundingClientRect();
+    const limit = scrollerRect ? Math.min(scrollerRect.bottom, window.innerHeight) : window.innerHeight;
+    if (bounds.bottom > limit) setFlipUp(true);
+  }, []);
 
   useEffect(() => {
     if (renaming) inputRef.current?.focus();
@@ -62,7 +74,12 @@ export function PageRowMenu({
   };
 
   return (
-    <div className="page-row-menu" role="menu" aria-label={`${page.title || "Untitled"} actions`} ref={menuRef}>
+    <div
+      className={`page-row-menu${flipUp ? " page-row-menu-flip" : ""}`}
+      role="menu"
+      aria-label={`${page.title || "Untitled"} actions`}
+      ref={menuRef}
+    >
       {renaming ? (
         <div className="page-rename-field">
           <input

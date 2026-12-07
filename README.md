@@ -1,9 +1,12 @@
 # Archeon
 
-Archeon is a personal, local-first workspace for connected notes. Create pages
-from templates, organize them into a nested sidebar, edit structured content,
-link notes together, and explore those connections in Graph View. Your
-workspace stays in this browser; no account or cloud service is needed.
+Archeon is a personal, local-first workspace for connected notes. It opens on a
+landing page that explains what the app does and where your data lives; from
+there you can enter the workspace without an account, or create a local
+sign-in for this browser. Create pages from templates, organize them into a
+nested sidebar, edit structured content, link notes together, and explore
+those connections in Graph View. Your workspace stays in this browser; no
+cloud service is needed.
 
 The editor supports paragraphs, headings, lists, checklists, quotes, code
 blocks, dividers, tables, inline dates, and internal page links. Use `/` in an
@@ -23,6 +26,22 @@ Use the theme button in the top bar to switch between a bright writing canvas
 with a midnight sidebar and a near-black dark mode. Both use electric-blue and
 cyan highlights inspired by luminous flowing lines; the choice is remembered
 in this browser.
+
+## Landing page and local accounts
+
+The app starts at a dark, sleek landing page with a glossy iridescent
+curved-band background, a full-screen hero, a realistic product showcase
+(sidebar, rich-text editor with linked references, and a knowledge graph),
+three core features, a 01-02-03 how-it-works guide, and a final call to
+action. Sections reveal softly on scroll and all motion respects
+`prefers-reduced-motion`. "Explore Archeon" enters the workspace immediately —
+no account is needed at any point.
+
+The sign up / sign in page is fully working but intentionally local: the
+account (name, email, and a hashed password) is stored only in this browser's
+localStorage. Signing in restores your name on the workspace avatar, and the
+avatar's menu offers sign-out. Because there is no server, an account never
+syncs data or devices; it is a convenience layer, not a cloud identity.
 
 ## Requirements
 
@@ -44,7 +63,13 @@ npm run preview
 ```
 
 Pages, HTML-serialized editor content, hierarchy, and links are stored in the
-browser with IndexedDB. Images and file attachments are not included in this
+browser with IndexedDB. Local sign-in accounts live in localStorage and never
+leave the device. Images and file attachments are not included in this
 prototype; neither are cloud sync, multi-user collaboration, or full spreadsheet
 and calendar features. Clearing this site's browser data also clears its
-workspace.
+workspace and local account.
+
+## Credits
+
+The landing page background is adapted from a photo by Veli Batuhan Aytac on
+Unsplash, used under the Unsplash License.

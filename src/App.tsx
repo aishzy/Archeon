@@ -18,6 +18,7 @@ import {
   List,
   ListOrdered,
   LoaderCircle,
+  LogOut,
   Menu,
   Minus,
   MoreHorizontal,
@@ -46,12 +47,6 @@ import { pageTemplates } from "./pageTemplates";
 import { deleteCurrentBlock, moveCurrentBlock } from "./blockCommands";
 
 type Theme = "light" | "dark";
-
-function getPreferredTheme(): Theme {
-  const savedTheme = window.localStorage.getItem("archeon-theme");
-  if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
 
 function extractPageLinks(html: string): string[] {
   const document = new DOMParser().parseFromString(html, "text/html");
@@ -101,9 +96,15 @@ function getDescendantIds(parentId: string, pages: Page[]) {
   return descendants;
 }
 
-function App() {
+interface AppProps {
+  theme: Theme;
+  onToggleTheme: () => void;
+  userName: string | null;
+  onSignOut: () => void;
+}
+
+function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
   const [pages, setPages] = useState<Page[]>([]);
-  const [theme, setTheme] = useState<Theme>(getPreferredTheme);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +118,7 @@ function App() {
   const [pageMenuOpen, setPageMenuOpen] = useState(false);
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [title, setTitle] = useState("");
   const activeIdRef = useRef<string | null>(null);
   const pendingRef = useRef<{ id: string; html: string } | null>(null);
@@ -268,6 +270,13 @@ function App() {
     setPageMenuOpen(false);
     setLinkMenuOpen(false);
   }, [activePage?.id, editor]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const close = () => setUserMenuOpen(false);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [userMenuOpen]);
 
   useEffect(
     () => () => {
@@ -813,11 +822,37 @@ function App() {
               aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
               aria-pressed={theme === "dark"}
               title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-              onClick={() => setTheme((current) => current === "light" ? "dark" : "light")}
+              onClick={onToggleTheme}
             >
               {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-            <div className="avatar" aria-label="Personal workspace">A</div>
+            <div className="user-menu">
+              <button
+                type="button"
+                className="avatar"
+                aria-label={userName ? `${userName}'s workspace — open account menu` : "Personal workspace — open account menu"}
+                aria-haspopup="menu"
+                aria-expanded={userMenuOpen}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setUserMenuOpen((open) => !open);
+                }}
+              >
+                {userName ? userName.trim().charAt(0).toUpperCase() : "A"}
+              </button>
+              {userMenuOpen && (
+                <div className="user-popover" role="menu">
+                  <div className="user-popover-name">{userName || "Local workspace"}</div>
+                  <div className="user-popover-hint">Private on this device</div>
+                  <button type="button" role="menuitem" className="user-popover-link" onClick={() => {
+                    setUserMenuOpen(false);
+                    onSignOut();
+                  }}>
+                    <LogOut size={13} /> Sign out to landing page
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

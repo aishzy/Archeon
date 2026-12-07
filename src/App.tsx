@@ -55,7 +55,7 @@ import CollectionView from "./CollectionView";
 import { cloneCollection, type Collection } from "./collectionTypes";
 import { SlashMenu, filterSlashItems } from "./SlashMenu";
 import { deleteCurrentBlock, duplicateCurrentBlock, moveCurrentBlock } from "./blockCommands";
-import { PageGlyph } from "./PageGlyph";
+import { PageDot } from "./PageDot";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { PageRowMenu } from "./PageRowMenu";
 import { IconPicker } from "./IconPicker";
@@ -1567,7 +1567,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                   <div className="section-subheading">FAVORITES</div>
                   {favoritePages.map((page) => (
                     <button type="button" key={page.id} className={`nav-item favorite-nav-item ${!graphOpen && activeId === page.id ? "nav-item-active" : ""}`} onClick={() => openPage(page.id)}>
-                      <PageGlyph icon={page.icon} favorite={page.favorite} size={13} />
+                      <PageDot active={!graphOpen && activeId === page.id} />
                       <span>{page.title || "Untitled"}</span>
                     </button>
                   ))}
@@ -1628,7 +1628,7 @@ function App({ theme, themeMode, onChangeThemeMode, userName, onSignOut }: AppPr
                       ) : (
                         <span className="page-chevron" aria-hidden="true" style={{ visibility: "hidden" }}><ChevronDown size={13} /></span>
                       )}
-                      {showArchived ? <Archive size={13} /> : <PageGlyph icon={page.icon} favorite={page.favorite} />}
+                      {showArchived ? <Archive size={13} /> : <PageDot active={!graphOpen && activeId === page.id} />}
                       <span className="page-nav-title">{page.title || "Untitled"}</span>
                     </button>
                     {showArchived ? (

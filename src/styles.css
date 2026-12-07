@@ -460,6 +460,8 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 :root:not([data-theme="dark"]) .search-field input::placeholder { color: #788aa3; }
 :root:not([data-theme="dark"]) .sidebar-footer { border-color: #1c2b42; }
 :root:not([data-theme="dark"]) .local-dot { background: var(--electric-cyan); box-shadow: 0 0 0 3px #15304b, 0 0 12px #35caff8c; }
+:root:not([data-theme="dark"]) .page-dot { background: #7d8ea6; opacity: 0.65; }
+:root:not([data-theme="dark"]) .page-dot-active { background: #4d9dff; opacity: 1; box-shadow: 0 0 0 3px #4d9dff24; }
 
 .editor-area {
   background:
@@ -656,8 +658,23 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 .favorites-section { display: grid; gap: 2px; margin: 4px 0 9px; }
 .section-subheading { padding: 5px 9px 3px; color: #8d99a8; font-size: 8px; font-weight: 650; letter-spacing: .9px; }
 .favorite-nav-item { height: 29px; }
-.favorite-nav-item > svg { flex: 0 0 auto; color: #8fb7eb; }
 .favorite-nav-item > span:nth-child(2) { font-size: 11.5px; }
+.page-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto !important;
+  flex-basis: 5px;
+  margin: 0 2px 0 3px;
+  border-radius: 50%;
+  background: #5c6b80;
+  opacity: 0.75;
+  transition: background 120ms ease, opacity 120ms ease, box-shadow 120ms ease;
+}
+.page-dot-active {
+  background: var(--accent);
+  opacity: 1;
+  box-shadow: 0 0 0 3px #155dff26;
+}
 .page-row-wrap { min-height: 32px; }
 .page-restore {
   position: absolute;
@@ -2164,6 +2181,8 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 
 /* --- Dark theme variants --- */
 :root[data-theme="dark"] .page-chevron { color: #7e8ea6; }
+:root[data-theme="dark"] .page-dot { background: #7488a0; opacity: 0.65; }
+:root[data-theme="dark"] .page-dot-active { background: #5a9dff; opacity: 1; box-shadow: 0 0 0 3px #5a9dff24; }
 :root[data-theme="dark"] .page-chevron:hover { color: #cfe2fb; background: #1b2b42; }
 :root[data-theme="dark"] .page-add-child { color: #7e8ea6; background: var(--sidebar); }
 :root[data-theme="dark"] .page-add-child:hover { color: #cfe2fb; background: #1b2b42; }

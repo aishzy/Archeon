@@ -50,7 +50,7 @@ import { PageDate } from "./PageDate";
 import { Callout } from "./Callout";
 import { BlockHandle, BLOCK_MENU_EVENT, type BlockMenuDetail } from "./BlockHandle";
 import { pageTemplates } from "./pageTemplates";
-import { templateMeta, TemplateIcon } from "./PageTemplates";
+import { templateMeta, TemplateIcon } from "./TemplateIcons";
 import CollectionView from "./CollectionView";
 import { cloneCollection, type Collection } from "./collectionTypes";
 import { SlashMenu, filterSlashItems } from "./SlashMenu";

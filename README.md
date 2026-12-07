@@ -255,6 +255,36 @@ macOS distribution beyond personal use needs Apple code signing/notarization,
 and Windows installers can be code-signed to avoid SmartScreen warnings;
 neither is required for local or unsigned distribution.
 
+### CI release workflow
+
+A ready-made workflow lives at [.github/workflows/release.yml](.github/workflows/release.yml).
+It builds Linux, Windows, and macOS (Apple Silicon + Intel) installers and
+attaches them to a GitHub release. Two ways to trigger it:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0   # tag push
+# or: Actions tab → Release → Run workflow (manual)
+```
+
+The workflow creates the release as a **draft** — review it, then publish so
+the landing page download links resolve.
+
+### Cross-compiling Windows from Linux (optional)
+
+The NSIS `.exe` can also be built directly on a Linux host with
+[cargo-xwin](https://github.com/Jake-Shadle/xwin):
+
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo install cargo-xwin
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link
+npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
+```
+
+On Fedora this needs `clang lld llvm` plus `mingw32-nsis` (for `makensis`
+and its compression stubs). The `.msi` (WiX) format cannot be cross-built —
+use CI or a Windows machine for it.
+
 Pages, HTML-serialized editor content, hierarchy, and links are stored in the
 browser with IndexedDB. Local sign-in accounts live in localStorage and never
 leave the device. Images and file attachments are not included in this

@@ -190,7 +190,7 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
 
   return (
     <div className="landing-page">
-      <Bands className="landing-bg landing-bg-hero" animated />
+      <Bands className="landing-bg landing-bg-hero" animated theme={theme} />
       <div className="landing-bg-fade" aria-hidden="true" />
 
       <a className="skip-link" href="#landing-main">Skip to content</a>      <header className="landing-header">
@@ -588,7 +588,7 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
 
         {/* ============ Final CTA ============ */}
         <section className="landing-final-cta-section">
-          <Bands className="landing-bg landing-bg-final" animated variant="final" />
+          <Bands className="landing-bg landing-bg-final" animated variant="final" theme={theme} />
           <Reveal>
             <h2>Your next idea starts here.</h2>
             <p>Build your knowledge. Connect your thinking. Discover what you can create.</p>

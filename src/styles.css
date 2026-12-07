@@ -2225,9 +2225,253 @@ button:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible {
 .user-popover-link:hover { color: #d64550; background: var(--surface-hover); }
 :root[data-theme="dark"] .user-popover-link:hover { color: #ff8a94; }
 
-/* Light mode: keep the dark artwork scene for the landing/auth surfaces */
-:root[data-theme="light"] .landing-page { background: #02040a; }
-:root[data-theme="light"] .landing-window { background: #0a1526e6; }
+/* --- Light mode: glassy chromatic lightwave on white --- */
+/* The page flips to light; the app-preview windows (graph demo, product
+   mockup) stay dark on purpose — sleek contrast, like a live app screenshot. */
+:root[data-theme="light"] .landing-page,
+:root[data-theme="light"] .auth-page {
+  color: #17243a;
+  background: #fdfdfe;
+}
+:root[data-theme="light"] .landing-page::before,
+:root[data-theme="light"] .auth-page::before {
+  background:
+    radial-gradient(ellipse 110% 80% at 50% 40%, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.72) 55%, rgba(253, 253, 254, 0.92) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.18) 38%, rgba(255, 255, 255, 0.6) 100%);
+}
+:root[data-theme="light"] .landing-bg-fade { background: linear-gradient(180deg, transparent 62%, #fdfdfe 97%); }
+
+:root[data-theme="light"] .arch-photo-bg img { filter: saturate(1.04) brightness(1.01); }
+:root[data-theme="light"] .arch-photo-bg::after {
+  background: radial-gradient(ellipse 120% 90% at 50% 42%, transparent 0%, rgba(255, 255, 255, 0.12) 60%, rgba(255, 255, 255, 0.45) 100%);
+}
+:root[data-theme="light"] .arch-photo-bg-final.arch-photo-bg::after {
+  background:
+    radial-gradient(ellipse 90% 70% at 50% 40%, transparent 0%, rgba(255, 255, 255, 0.45) 50%, rgba(253, 253, 254, 0.88) 100%),
+    linear-gradient(180deg, #fdfdfe 0%, transparent 22%, transparent 78%, #fdfdfe 100%);
+}
+
+/* Header + hero */
+:root[data-theme="light"] .landing-header-nav a { color: #4a5a72; }
+:root[data-theme="light"] .landing-header-nav a:hover { color: #17243a; background: rgba(23, 36, 58, 0.06); }
+:root[data-theme="light"] .landing-brand-name,
+:root[data-theme="light"] .landing-window-title { color: inherit; }
+:root[data-theme="light"] .landing-ghost-button {
+  color: #4a5a72;
+  border-color: rgba(23, 36, 58, 0.16);
+  background: rgba(255, 255, 255, 0.55);
+}
+:root[data-theme="light"] .landing-ghost-button:hover { color: #17243a; border-color: rgba(23, 36, 58, 0.3); background: #fff; }
+:root[data-theme="light"] .landing-outline-button {
+  color: #0b7285;
+  border-color: rgba(14, 165, 233, 0.4);
+  background: rgba(14, 165, 233, 0.08);
+}
+:root[data-theme="light"] .landing-outline-button:hover { border-color: rgba(14, 165, 233, 0.65); background: rgba(14, 165, 233, 0.14); }
+:root[data-theme="light"] .landing-hero-eyebrow,
+:root[data-theme="light"] .landing-download-eyebrow {
+  color: #0b7285;
+  border-color: rgba(14, 165, 233, 0.3);
+  background: rgba(14, 165, 233, 0.07);
+}
+:root[data-theme="light"] .landing-hero-eyebrow svg,
+:root[data-theme="light"] .landing-download-eyebrow svg,
+:root[data-theme="light"] .landing-hero-points svg { color: #0ea5e9; }
+:root[data-theme="light"] .landing-hero-title { color: #17243a; }
+:root[data-theme="light"] .landing-hero-gradient {
+  background-image: linear-gradient(100deg, #1e5eff 0%, #0ea5e9 48%, #0b3a8c 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-theme="light"] .landing-hero-subtitle { color: #4a5a72; }
+:root[data-theme="light"] .landing-scroll-cue { color: #7b879a; }
+:root[data-theme="light"] .landing-scroll-cue:hover { color: #0b7285; }
+:root[data-theme="light"] .landing-hero-points li { color: #64748b; }
+
+/* Local-first strip */
+:root[data-theme="light"] .landing-local-point {
+  border-color: rgba(23, 36, 58, 0.1);
+  background: rgba(255, 255, 255, 0.66);
+}
+:root[data-theme="light"] .landing-local-point:hover { border-color: rgba(14, 165, 233, 0.4); background: #fff; }
+:root[data-theme="light"] .landing-local-point-icon {
+  color: #0ea5e9;
+  border-color: rgba(14, 165, 233, 0.3);
+  background: rgba(14, 165, 233, 0.09);
+}
+:root[data-theme="light"] .landing-local-point-copy strong { color: #17243a; }
+:root[data-theme="light"] .landing-local-point-copy span { color: #64748b; }
+:root[data-theme="light"] .landing-local-strip-note {
+  color: #0b7285;
+  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.06);
+}
+:root[data-theme="light"] .landing-local-strip-note svg { color: #0ea5e9; }
+:root[data-theme="light"] .landing-local-strip-note em { color: #0c6a8f; }
+:root[data-theme="light"] .landing-inline-link { color: #0b7fc4; }
+:root[data-theme="light"] .landing-inline-link:hover { color: #0ea5e9; }
+
+/* Sections */
+:root[data-theme="light"] .landing-section-title { color: #17243a; }
+:root[data-theme="light"] .landing-section-subtitle { color: #5a6a82; }
+:root[data-theme="light"] .landing-feature-card {
+  border-color: rgba(23, 36, 58, 0.1);
+  background: rgba(255, 255, 255, 0.72);
+}
+:root[data-theme="light"] .landing-feature-card:hover { border-color: rgba(14, 165, 233, 0.45); }
+:root[data-theme="light"] .landing-feature-kicker { color: #94a3b8; }
+:root[data-theme="light"] .landing-feature-icon {
+  color: #0ea5e9;
+  border-color: rgba(14, 165, 233, 0.3);
+  background: rgba(14, 165, 233, 0.09);
+}
+:root[data-theme="light"] .landing-feature-card h3 { color: #17243a; }
+:root[data-theme="light"] .landing-feature-card p { color: #5a6a82; }
+:root[data-theme="light"] .landing-spine-dot { border-color: #b6c2d2; background: #fff; }
+:root[data-theme="light"] .landing-spine-line { background: linear-gradient(90deg, rgba(14, 165, 233, 0.45), rgba(23, 36, 58, 0.1)); }
+:root[data-theme="light"] .landing-step {
+  border-color: rgba(23, 36, 58, 0.1);
+  background: rgba(255, 255, 255, 0.72);
+}
+:root[data-theme="light"] .landing-step-number {
+  color: #0b7285;
+  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.08);
+}
+:root[data-theme="light"] .landing-step h3 { color: #17243a; }
+:root[data-theme="light"] .landing-step p { color: #5a6a82; }
+:root[data-theme="light"] .landing-step-arrow { background: #fff; }
+
+/* Graph legend + stats (outside the dark frame) */
+:root[data-theme="light"] .landing-graph-legend-item { color: #5a6a82; }
+
+/* Download */
+:root[data-theme="light"] .landing-download-card {
+  border-color: rgba(23, 36, 58, 0.12);
+  background: rgba(255, 255, 255, 0.78);
+}
+:root[data-theme="light"] .landing-download-card:hover {
+  border-color: rgba(14, 165, 233, 0.5);
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(23, 36, 58, 0.14);
+}
+:root[data-theme="light"] .landing-download-card-icon {
+  color: #0ea5e9;
+  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.09);
+}
+:root[data-theme="light"] .landing-download-card-title { color: #17243a; }
+:root[data-theme="light"] .landing-download-card-format { color: #0b7fc4; }
+:root[data-theme="light"] .landing-download-card-note { color: #64748b; }
+:root[data-theme="light"] .landing-download-card-arrow { color: #94a3b8; }
+:root[data-theme="light"] .landing-download-card:hover .landing-download-card-arrow { color: #0ea5e9; }
+:root[data-theme="light"] .landing-download-os-pill {
+  color: #5a6a82;
+  border-color: rgba(23, 36, 58, 0.14);
+  background: rgba(255, 255, 255, 0.6);
+}
+:root[data-theme="light"] .landing-download-os-pill[data-active="true"] {
+  color: #0b7285;
+  border-color: rgba(14, 165, 233, 0.45);
+  background: rgba(14, 165, 233, 0.1);
+}
+:root[data-theme="light"] .landing-download-os-pill:hover { color: #17243a; border-color: rgba(23, 36, 58, 0.3); }
+:root[data-theme="light"] .landing-download-fine { color: #64748b; }
+:root[data-theme="light"] .landing-download-fine a { color: #0b7fc4; border-bottom-color: rgba(11, 127, 196, 0.35); }
+:root[data-theme="light"] .landing-download-fine a:hover { color: #0ea5e9; border-bottom-color: #0ea5e9; }
+:root[data-theme="light"] .landing-download-badge {
+  color: #5a6a82;
+  border-color: rgba(23, 36, 58, 0.12);
+  background: rgba(255, 255, 255, 0.6);
+}
+:root[data-theme="light"] .landing-download-badge svg { color: #0ea5e9; }
+:root[data-theme="light"] .landing-download-mobile {
+  color: #4a5a72;
+  border-color: rgba(23, 36, 58, 0.16);
+  background: rgba(255, 255, 255, 0.6);
+}
+:root[data-theme="light"] .landing-download-mobile svg { color: #0b7fc4; }
+:root[data-theme="light"] .landing-download-mobile strong { color: #17243a; }
+:root[data-theme="light"] .landing-quiet-item {
+  color: #4a5a72;
+  border-color: rgba(23, 36, 58, 0.1);
+  background: rgba(255, 255, 255, 0.66);
+}
+:root[data-theme="light"] .landing-quiet-item svg { color: #0b7fc4; }
+:root[data-theme="light"] .landing-block-chip {
+  color: #5a6a82;
+  border-color: rgba(23, 36, 58, 0.12);
+  background: rgba(255, 255, 255, 0.6);
+}
+:root[data-theme="light"] .landing-block-chip svg { color: #94a3b8; }
+
+/* Final CTA + footer */
+:root[data-theme="light"] .landing-final-cta-section h2 { color: #17243a; }
+:root[data-theme="light"] .landing-final-cta-section p { color: #4a5a72; }
+:root[data-theme="light"] .landing-footer-brand { color: #17243a; }
+:root[data-theme="light"] .landing-footer p { color: #7b879a; }
+:root[data-theme="light"] .landing-footer-fine { color: #94a3b8; }
+:root[data-theme="light"] .landing-footer-links a { color: #0b7fc4; border-bottom-color: rgba(11, 127, 196, 0.35); }
+:root[data-theme="light"] .landing-footer-links a:hover { color: #0ea5e9; }
+
+/* Auth + onboarding cards (light art background) */
+:root[data-theme="light"] .auth-back-button {
+  color: #4a5a72;
+  border-color: rgba(23, 36, 58, 0.16);
+  background: rgba(255, 255, 255, 0.6);
+}
+:root[data-theme="light"] .auth-back-button:hover { color: #17243a; border-color: rgba(23, 36, 58, 0.32); background: #fff; }
+:root[data-theme="light"] .auth-card {
+  border-color: rgba(23, 36, 58, 0.12);
+  background: #ffffffee;
+  box-shadow: 0 30px 70px rgba(23, 36, 58, 0.18), inset 0 1px 0 #fff;
+}
+:root[data-theme="light"] .auth-card-title h1 { color: #17243a; }
+:root[data-theme="light"] .auth-card-title p { color: #64748b; }
+:root[data-theme="light"] .auth-field-label { color: #3d4d66; }
+:root[data-theme="light"] .auth-field-control > svg { color: #94a3b8; }
+:root[data-theme="light"] .auth-field-control input {
+  color: #17243a;
+  border-color: rgba(23, 36, 58, 0.16);
+  background: #f8fafc;
+}
+:root[data-theme="light"] .auth-field-control input::placeholder { color: #94a3b8; }
+:root[data-theme="light"] .auth-field-control input:focus {
+  border-color: rgba(14, 165, 233, 0.6);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+  background: #fff;
+}
+:root[data-theme="light"] .auth-reveal { color: #94a3b8; }
+:root[data-theme="light"] .auth-reveal:hover { color: #4a5a72; background: rgba(23, 36, 58, 0.06); }
+:root[data-theme="light"] .auth-strength-bar { background: rgba(23, 36, 58, 0.1); }
+:root[data-theme="light"] .auth-strength-text { color: #64748b; }
+:root[data-theme="light"] .auth-error { color: #be2c47; border-color: rgba(244, 63, 94, 0.3); background: rgba(244, 63, 94, 0.07); }
+:root[data-theme="light"] .auth-notice { color: #0b7285; border-color: rgba(14, 165, 233, 0.35); background: rgba(14, 165, 233, 0.08); }
+:root[data-theme="light"] .auth-alt p { color: #64748b; }
+:root[data-theme="light"] .auth-alt-link { color: #0b7fc4; }
+:root[data-theme="light"] .auth-alt-link:hover { color: #0ea5e9; }
+:root[data-theme="light"] .auth-privacy {
+  color: #64748b;
+  border-color: rgba(23, 36, 58, 0.1);
+  background: #f8fafc;
+}
+:root[data-theme="light"] .auth-privacy svg { color: #0ea5e9; }
+:root[data-theme="light"] .auth-privacy strong { color: #3d4d66; }
+
+/* Onboarding options on the light auth card */
+:root[data-theme="light"] .landing-icon-ghost {
+  color: #4a5a72;
+  border-color: rgba(23, 36, 58, 0.16);
+  background: rgba(255, 255, 255, 0.55);
+}
+:root[data-theme="light"] .landing-icon-ghost:hover { color: #17243a; border-color: rgba(23, 36, 58, 0.32); background: #fff; }
+:root[data-theme="light"] .landing-page > .skip-link:focus { color: #17243a; }
+:root[data-theme="light"] .onboarding-option {
+  border-color: rgba(23, 36, 58, 0.12);
+  background: #f8fafc;
+}
+:root[data-theme="light"] .onboarding-option:hover { border-color: rgba(14, 165, 233, 0.45); background: #fff; }
 @media (max-width: 760px) {
   .arch-photo-bg img { object-position: 70% 55%; }
 }

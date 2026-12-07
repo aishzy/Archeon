@@ -12,19 +12,34 @@ interface BandsProps {
   animated?: boolean;
   /** Overlay strength: "hero" keeps the artwork vibrant, "final" adds more fade. */
   variant?: "hero" | "final";
+  /** Which artwork to use — matches the current UI theme. Defaults to dark. */
+  theme?: "light" | "dark";
 }
 
-const Bands = memo(function Bands({ className, animated, variant = "hero" }: BandsProps) {
+const Bands = memo(function Bands({
+  className,
+  animated,
+  variant = "hero",
+  theme = "dark",
+}: BandsProps) {
+  const dark = theme === "dark";
   return (
     <div
-      className={`arch-photo-bg ${animated ? "arch-photo-bg-animated" : ""} ${
-        variant === "final" ? "arch-photo-bg-final" : ""
-      } ${className ?? ""}`}
+      className={`arch-photo-bg ${dark ? "" : "arch-photo-bg-light"} ${
+        animated ? "arch-photo-bg-animated" : ""
+      } ${variant === "final" ? "arch-photo-bg-final" : ""} ${className ?? ""}`}
       aria-hidden="true"
     >
       <picture>
-        <source media="(max-width: 760px)" srcSet="/background-hero-sm.jpg" />
-        <img src="/background-hero.jpg" alt="" draggable={false} />
+        <source
+          media="(max-width: 760px)"
+          srcSet={dark ? "/background-hero-sm.jpg" : "/background-hero-light-sm.jpg"}
+        />
+        <img
+          src={dark ? "/background-hero.jpg" : "/background-hero-light.jpg"}
+          alt=""
+          draggable={false}
+        />
       </picture>
     </div>
   );

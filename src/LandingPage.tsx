@@ -4,10 +4,11 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  CloudOff,
   Download,
   GitFork,
   GraduationCap,
-  Layers,
+  HardDrive,
   Link2,
   Monitor,
   Moon,
@@ -19,6 +20,7 @@ import {
   Terminal,
 } from "lucide-react";
 import Bands from "./BackgroundArt";
+import LandingGraphDemo, { clusterColors } from "./LandingGraphDemo";
 
 interface LandingPageProps {
   theme: "light" | "dark";
@@ -68,22 +70,40 @@ function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }
 
 const features = [
   {
-    icon: Layers,
+    icon: HardDrive,
     kicker: "01",
-    title: "Structured Knowledge",
-    body: "Organize your thoughts into a flexible workspace. Create notes, manage projects, and structure your knowledge without unnecessary complexity.",
+    title: "Local-First & Offline-Ready",
+    body: "Every note is stored on your device the moment you write it. No cloud, no account, no internet required — open Archeon anywhere and keep working.",
   },
   {
     icon: GitFork,
     kicker: "02",
     title: "Connected Thinking",
-    body: "Connect notes, discover relationships, and visualize how your ideas evolve through an interconnected knowledge graph.",
+    body: "Connect notes, discover relationships, and visualize how your ideas evolve through an interactive knowledge graph that updates as you write.",
   },
   {
     icon: GraduationCap,
     kicker: "03",
     title: "Learning Workspace",
     body: "Bring your research, study materials, and personal insights together in one environment designed for continuous learning.",
+  },
+];
+
+const localFirstPoints = [
+  {
+    icon: CloudOff,
+    title: "Works with zero internet",
+    body: "The whole workspace — editor, graph, search — runs locally in a tiny embedded database on your device.",
+  },
+  {
+    icon: HardDrive,
+    title: "Your data stays yours",
+    body: "Notes are saved to device storage only. Nothing is uploaded, nothing is tracked, nothing leaves your machine.",
+  },
+  {
+    icon: Link2,
+    title: "Sync only if you want it",
+    body: "Sign up or sign in is entirely optional — use it only when you want your workspace on other devices. Otherwise, skip it forever.",
   },
 ];
 
@@ -160,11 +180,10 @@ const downloadTargets: Record<Platform, DownloadTarget[]> = {
 function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: LandingPageProps) {
   const year = useMemo(() => new Date().getFullYear(), []);
   const [platform] = useState<Platform>(() => detectPlatform());
-  const [showAllDownloads, setShowAllDownloads] = useState(false);
+  const [selectedPlatform, setSelectedPlatform] = useState<Platform>(() => detectPlatform());
 
-  const activeTargets = showAllDownloads
-    ? (["windows", "macos", "linux"] as const).flatMap((p) => downloadTargets[p])
-    : downloadTargets[platform];
+  const activeTargets = downloadTargets[selectedPlatform];
+  const knownPlatform = selectedPlatform !== "unknown";
 
   return (
     <div className="landing-page">
@@ -178,6 +197,7 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
         </a>
         <nav className="landing-header-nav" aria-label="Landing">
           <a href="#features">Features</a>
+          <a href="#graph-demo">Graph View</a>
           <a href="#how-it-works">How It Works</a>
           <a href="#download">Download</a>
           <a href="#about">About</a>
@@ -239,6 +259,35 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
             <span>Scroll</span>
             <ChevronDown size={16} aria-hidden="true" />
           </a>
+        </section>
+
+        {/* ============ Local-first strip ============ */}
+        <section className="landing-local-strip" aria-label="How your data is stored">
+          <div className="landing-local-strip-grid">
+            {localFirstPoints.map(({ icon: Icon, title, body }, index) => (
+              <Reveal key={title} delay={index * 110}>
+                <div className="landing-local-point">
+                  <span className="landing-local-point-icon"><Icon size={15} aria-hidden="true" /></span>
+                  <div className="landing-local-point-copy">
+                    <strong>{title}</strong>
+                    <span>{body}</span>
+                  </div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+          <Reveal delay={80}>
+            <div className="landing-local-strip-note">
+              <CloudOff size={13} aria-hidden="true" />
+              <span>
+                Sign up or sign in <em>only</em> when you want to sync your workspace across
+                devices — everything else works locally, forever.
+              </span>
+              <button type="button" className="landing-inline-link" onClick={onSignUp}>
+                Enable sync
+              </button>
+            </div>
+          </Reveal>
         </section>
 
         {/* ============ Product showcase ============ */}
@@ -336,6 +385,36 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
                   </svg>
                 </div>
               </div>
+            </div>
+          </Reveal>
+        </section>
+
+        {/* ============ Live graph demo ============ */}
+        <section id="graph-demo" className="landing-section landing-graph-section">
+          <Reveal>
+            <h2 className="landing-section-title">See your knowledge take shape.</h2>
+            <p className="landing-section-subtitle">
+              This is the real graph engine, running live in your browser. Every page becomes
+              a node; every link becomes a connection. Hover around — it responds.
+            </p>
+          </Reveal>
+          <Reveal delay={120}>
+            <div className="landing-graph-frame">
+              <div className="landing-graph-frame-bar">
+                <span className="landing-window-dot" /><span className="landing-window-dot" /><span className="landing-window-dot" />
+                <span className="landing-graph-frame-title">archeon — graph view</span>
+              </div>
+              <LandingGraphDemo />
+            </div>
+          </Reveal>
+          <Reveal delay={160}>
+            <div className="landing-graph-legend">
+              {Object.entries({ Research: "research", Learning: "learning", Projects: "projects", Journal: "journal" }).map(([label, key]) => (
+                <span key={key} className="landing-graph-legend-item">
+                  <span className="landing-graph-legend-dot" style={{ background: clusterColors[key] }} />
+                  {label}
+                </span>
+              ))}
             </div>
           </Reveal>
         </section>
@@ -453,15 +532,15 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
             </div>
 
             <div className="landing-download-meta">
-              <div className="landing-download-os-row">
+              <div className="landing-download-os-row" role="tablist" aria-label="Choose your platform">
                 {(["windows", "macos", "linux"] as const).map((p) => (
                   <button
                     key={p}
                     type="button"
-                    className={`landing-download-os-pill${(showAllDownloads || platform === p) && platform !== "unknown" && !showAllDownloads ? "" : ""}`}
-                    data-active={showAllDownloads || platform === p ? "true" : "false"}
-                    onClick={() => setShowAllDownloads(true)}
-                    aria-pressed={showAllDownloads || platform === p}
+                    className="landing-download-os-pill"
+                    data-active={selectedPlatform === p ? "true" : "false"}
+                    onClick={() => setSelectedPlatform(p)}
+                    aria-pressed={selectedPlatform === p}
                   >
                     {p === "windows" ? <Monitor size={12} aria-hidden="true" /> : p === "macos" ? <Apple size={12} aria-hidden="true" /> : <Terminal size={12} aria-hidden="true" />}
                     {platformLabels[p]}
@@ -473,8 +552,12 @@ function LandingPage({ theme, onToggleTheme, onEnter, onSignUp, onSignIn }: Land
                 device, separate from any browser. Also runs in any modern browser — no
                 install needed.{" "}
                 <a href={releasesPage} target="_blank" rel="noreferrer">All releases</a>
-                {" · "}
-                <a href="#top" onClick={() => setShowAllDownloads(false)}>Show only my platform</a>
+                {knownPlatform && (
+                  <>
+                    {" · "}
+                    <a href="#download" onClick={() => setSelectedPlatform(platform)}>Show only my platform</a>
+                  </>
+                )}
               </p>
               <div className="landing-download-badges">
                 <span className="landing-download-badge"><Check size={11} aria-hidden="true" /> Offline-ready</span>

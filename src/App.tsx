@@ -47,6 +47,9 @@ import { PageDate } from "./PageDate";
 import { Callout } from "./Callout";
 import { BlockHandle, BLOCK_MENU_EVENT, type BlockMenuDetail } from "./BlockHandle";
 import { pageTemplates } from "./pageTemplates";
+import { templateMeta, TemplateIcon } from "./PageTemplates";
+import CollectionView from "./CollectionView";
+import { cloneCollection, type Collection } from "./collectionTypes";
 import { SlashMenu, filterSlashItems } from "./SlashMenu";
 import { deleteCurrentBlock, duplicateCurrentBlock, moveCurrentBlock } from "./blockCommands";
 import { PageGlyph } from "./PageGlyph";
@@ -494,8 +497,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
 
   const createPage = async (templateId = "blank", parentId?: string) => {
     const template = pageTemplates.find((item) => item.id === templateId) ?? pageTemplates[0];
-    let content = template.content();
-    // A new sub-page links back to its parent so the relationship is visible
+    let content = template.content();    // A new sub-page links back to its parent so the relationship is visible
     // in backlinks and the graph view from the moment it is created.
     if (parentId) {
       const parent = pages.find((item) => item.id === parentId);
@@ -518,6 +520,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       order: pages.length ? Math.max(...pages.map((item) => item.order)) + 1 : 0,
       createdAt: now,
       updatedAt: now,
+      collection: template.collection?.(),
     };
     try {
       if (!await persistPending()) return;
@@ -536,6 +539,17 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? `Couldn't create a page: ${reason.message}` : "Couldn't create a page.");
+    }
+  };
+
+  const updateCollection = async (collection: Collection) => {
+    if (!activePage || !activePage.collection) return;
+    try {
+      await database.pages.update(activePage.id, { collection, updatedAt: Date.now() });
+      setPages((current) => current.map((item) => (item.id === activePage.id ? { ...item, collection, updatedAt: Date.now() } : item)));
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? `Couldn't save the collection: ${reason.message}` : "Couldn't save the collection.");
     }
   };
 
@@ -622,6 +636,7 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
         id: crypto.randomUUID(),
         title: `${source.title || "Untitled"} copy`,
         links: [...source.links],
+        collection: source.collection ? cloneCollection(source.collection) : undefined,
         favorite: false,
         archivedAt: undefined,
         order: Math.max(-1, ...pages.map((item) => item.order)) + 1,
@@ -1165,12 +1180,19 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
           </button>}
           {templateMenuOpen && !showArchived && (
             <div className="template-picker" role="menu" aria-label="Choose a page template">
-              {pageTemplates.map((template) => (
-                <button type="button" role="menuitem" key={template.id} onClick={() => void createPage(template.id)}>
-                  <FileText size={14} />
-                  <span><strong>{template.title}</strong><small>{template.description}</small></span>
-                </button>
-              ))}
+              {pageTemplates.map((template) => {
+                const meta = templateMeta.find((item) => item.id === template.id);
+                return (
+                  <button type="button" role="menuitem" key={template.id} onClick={() => void createPage(template.id)}>
+                    <TemplateIcon icon={meta?.icon ?? "blank"} size={14} />
+                    <span>
+                      <strong>{meta?.title ?? template.title}</strong>
+                      <small>{meta?.description ?? template.description}</small>
+                    </span>
+                    {meta?.isCollection && <span className="template-badge">collection</span>}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1586,6 +1608,13 @@ function App({ theme, onToggleTheme, userName, onSignOut }: AppProps) {
                   </div>
                 )}
               </div>
+
+              {activePage.collection && (
+                <CollectionView
+                  collection={activePage.collection}
+                  onChange={(next) => void updateCollection(next)}
+                />
+              )}
 
               <section className="backlinks-section" aria-label="Backlinks">
                 <div className="backlinks-heading"><span>LINKED FROM</span><span className="recent-heading-line" /></div>

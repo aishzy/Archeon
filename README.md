@@ -79,6 +79,31 @@ with a midnight sidebar and a near-black dark mode. Both use electric-blue and
 cyan highlights inspired by luminous flowing lines; the choice is remembered
 in this browser.
 
+## Templates and collections
+
+The sidebar's "New page or template" picker offers seven starting points:
+blank page, notes, journal, task list, meeting notes, simple tracker, and
+dashboard. Each has its own icon; the tracker additionally creates a small
+structured collection.
+
+A collection is a lightweight table attached to a page (the same page keeps
+its normal blocks). It supports:
+
+- **Table and board views** — switch with the tabs above the collection;
+  the choice, like everything else, persists after refresh.
+- **Editing** — double-click a text cell (or a board card's title) to edit;
+  select cells and status dropdowns change immediately. Add rows with "New
+  row", delete a row or card with its trash button.
+- **Sorting** — sort by any property, ascending or descending, cleared from
+  the same menu.
+- **Filtering** — filter by any property's contained text; the active filter
+  shows as a removable chip.
+
+Property types in this prototype are title, text, select, checkbox, and
+date; the tracker template ships title + select + text. This is a simple
+structured collection — it is not a spreadsheet, database, finance manager,
+or calendar.
+
 ## Landing page and local accounts
 
 The app starts at a dark, sleek landing page with a glossy iridescent

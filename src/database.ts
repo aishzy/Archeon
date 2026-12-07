@@ -1,10 +1,13 @@
 import Dexie, { type EntityTable } from "dexie";
+import type { Collection } from "./collectionTypes";
 
 export interface Page {
   id: string;
   title: string;
   content: string;
   links: string[];
+  /** Optional structured collection (table + board views). */
+  collection?: Collection;
   folder?: string;
   tags?: string[];
   parentId?: string;

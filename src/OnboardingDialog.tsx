@@ -49,7 +49,7 @@ export function OnboardingDialog({ onChoose, onClose }: OnboardingDialogProps) {
             <span className="onboarding-option-icon"><HardDrive size={18} aria-hidden="true" /></span>
             <span className="onboarding-option-copy">
               <strong>Start fresh</strong>
-              <span>An empty workspace with a single Home page. Clean slate, your own ideas.</span>
+              <span>An empty workspace, no pages to start. Home is always one click away. Clean slate, your own ideas.</span>
             </span>
           </button>
           <button type="button" className="onboarding-option" onClick={() => onChoose("sample")}>

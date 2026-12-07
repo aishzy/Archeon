@@ -4,7 +4,7 @@
  * session that started fresh or with sample pages.
  */
 
-import { database, starterPages, subjectPages, type Page } from "./database";
+import { database, starterPages, subjectPages } from "./database";
 
 export type WorkspaceMode = "demo" | "fresh" | "sample";
 
@@ -47,28 +47,15 @@ export function clearWorkspaceState() {
 }
 
 /**
- * Initialize the real workspace database for a chosen onboarding mode:
- * "sample" adds the guided and example pages (idempotent — a workspace that
- * already has content is left alone), "fresh" seeds a single empty Home page
- * when the database is still empty.
+ * Initialize the real workspace database for a chosen onboarding mode.
+ * Both modes first reset the database so the choice is deterministic — a
+ * leftover workspace from an earlier session never leaks into a new one:
+ * "fresh" ends up truly empty, "sample" ends up with exactly the guided and
+ * example pages.
  */
 export async function setupWorkspaceDatabase(mode: Exclude<WorkspaceMode, "demo">): Promise<void> {
+  await database.pages.clear();
   if (mode === "sample") {
-    await database.transaction("rw", database.pages, async () => {
-      const existing = await database.pages.toArray();
-      if (existing.length > 0) return;
-      await database.pages.bulkAdd([...starterPages, ...subjectPages]);
-    });
-  } else {
-    await database.transaction("rw", database.pages, async () => {
-      const existing = await database.pages.toArray();
-      if (existing.length === 0) {
-        await database.pages.add({
-          ...starterPages[0],
-          content: "<p></p>",
-          links: [],
-        } satisfies Page);
-      }
-    });
+    await database.pages.bulkAdd([...starterPages, ...subjectPages]);
   }
 }

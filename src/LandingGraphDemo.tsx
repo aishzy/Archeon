@@ -17,7 +17,6 @@ type LiveNode = SimulationNodeDatum & {
   title: string;
   cluster: string;
   r: number;
-  color: string;
   vx0: number;
   vy0: number;
 };
@@ -29,6 +28,34 @@ export const clusterColors: Record<string, string> = {
   learning: "#6fa8e8",
   projects: "#b79df0",
   journal: "#e8b46a",
+};
+
+/** Deepened variants that stay readable on a white canvas. */
+export const clusterColorsLight: Record<string, string> = {
+  research: "#0284c7",
+  learning: "#2563eb",
+  projects: "#7c3aed",
+  journal: "#b45309",
+};
+
+export type GraphTheme = "light" | "dark";
+
+const darkPalette = {
+  clusters: clusterColors,
+  clusterFallback: "#6fa8e8",
+  linkRgb: "88, 116, 160",
+  linkActive: "rgba(66, 217, 255, 0.75)",
+  labelFocused: "#eaf2ff",
+  labelIdle: "#93a3ba",
+};
+
+const lightPalette = {
+  clusters: clusterColorsLight,
+  clusterFallback: "#2563eb",
+  linkRgb: "30, 46, 72",
+  linkActive: "rgba(14, 165, 233, 0.85)",
+  labelFocused: "#17243a",
+  labelIdle: "#5a6a82",
 };
 
 const dummyPages = [
@@ -49,10 +76,13 @@ const dummyPages = [
   { id: "memory", title: "Spaced Repetition", cluster: "learning", links: ["zettelkasten"], r: 6 },
 ];
 
-const linkIdle = "rgba(88, 116, 160, 0.32)";
-const linkActive = "rgba(66, 217, 255, 0.75)";
-const labelFocused = "#eaf2ff";
-const labelIdle = "#93a3ba";
+function withAlpha(hex: string, alpha: number) {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() =>
@@ -68,7 +98,7 @@ function useReducedMotion() {
 }
 
 /** A self-running, hoverable replica of Archeon's knowledge graph, seeded with dummy pages. */
-export default function LandingGraphDemo() {
+export default function LandingGraphDemo({ theme = "dark" }: { theme?: GraphTheme }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const nodesRef = useRef<LiveNode[]>([]);
@@ -79,8 +109,11 @@ export default function LandingGraphDemo() {
   const timeRef = useRef(0);
   const hoverRef = useRef<string | null>(null);
   const focusIdRef = useRef<string | null>(null);
+  const themeRef = useRef<GraphTheme>(theme);
   const reducedMotion = useReducedMotion();
   const [hovered, setHovered] = useState<string | null>(null);
+
+  themeRef.current = theme;
 
   const stats = useMemo(() => {
     const titles = new Set(dummyPages.map((page) => page.title));
@@ -97,7 +130,6 @@ export default function LandingGraphDemo() {
         id: page.id,
         title: page.title,
         cluster: page.cluster,
-        color: clusterColors[page.cluster] ?? "#6fa8e8",
         r: page.r,
         x: Math.cos(angle) * radius,
         y: Math.sin(angle) * radius,
@@ -132,6 +164,8 @@ export default function LandingGraphDemo() {
     ctx.clearRect(0, 0, width, height);
     ctx.translate(width / 2, height / 2);
 
+    const activePalette = themeRef.current === "light" ? lightPalette : darkPalette;
+
     const focusId = focusIdRef.current;
     const focusSet = new Set<string>();
     if (focusId) {
@@ -157,14 +191,15 @@ export default function LandingGraphDemo() {
       ctx.moveTo(source.x ?? 0, source.y ?? 0);
       ctx.lineTo(target.x ?? 0, target.y ?? 0);
       ctx.strokeStyle = focused
-        ? linkActive
-        : linkIdle.replace("0.32", `${0.18 + 0.1 * glow}`);
+        ? activePalette.linkActive
+        : `rgba(${activePalette.linkRgb}, ${0.18 + 0.1 * glow})`;
       ctx.lineWidth = focused ? 1.4 : 1;
       ctx.stroke();
     }
 
     // Nodes
     for (const node of nodesRef.current) {
+      const nodeColor = activePalette.clusters[node.cluster] ?? activePalette.clusterFallback;
       const x = node.x ?? 0;
       const y = node.y ?? 0;
       const focused = focusId === node.id || hoverRef.current === node.id;
@@ -175,12 +210,12 @@ export default function LandingGraphDemo() {
       // halo
       ctx.beginPath();
       ctx.arc(x, y, node.r + 5 + (focused ? 3 : 0) + pulse * 1.6, 0, Math.PI * 2);
-      ctx.fillStyle = `${node.color}${focused ? "26" : "12"}`;
+      ctx.fillStyle = withAlpha(nodeColor, focused ? 0.18 : 0.09);
       ctx.fill();
 
       ctx.beginPath();
       ctx.arc(x, y, focused ? node.r + 1.5 : node.r, 0, Math.PI * 2);
-      ctx.fillStyle = node.color;
+      ctx.fillStyle = nodeColor;
       ctx.globalAlpha = alpha;
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -188,7 +223,7 @@ export default function LandingGraphDemo() {
       if (focused) {
         ctx.beginPath();
         ctx.arc(x, y, node.r + 1.5, 0, Math.PI * 2);
-        ctx.strokeStyle = node.color;
+        ctx.strokeStyle = nodeColor;
         ctx.lineWidth = 1.2;
         ctx.stroke();
       }
@@ -199,7 +234,7 @@ export default function LandingGraphDemo() {
         ctx.font = `500 ${focused ? 10.5 : 9.5}px ui-sans-serif, system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
-        ctx.fillStyle = focused ? labelFocused : labelIdle;
+        ctx.fillStyle = focused ? activePalette.labelFocused : activePalette.labelIdle;
         ctx.globalAlpha = focusId && !inFocusSet ? 0.4 : 1;
         ctx.fillText(node.title, x, y + node.r + 5);
         ctx.globalAlpha = 1;

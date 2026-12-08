@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, CloudOff, Cloud, Palette, Sun, Moon, Monitor, RefreshCw, User, X } from "lucide-react";
+import { Check, CloudOff, Cloud, Palette, Sun, Moon, Monitor, RefreshCw, User, X, HardDriveDownload, FolderUp, FolderDown } from "lucide-react";
 import type { ThemeMode } from "./themeMode";
 import {
   PROFILE_ACCENT_COLORS,
@@ -7,8 +7,16 @@ import {
   type Profile,
   type ProfileAccent,
 } from "./profile";
-import { database } from "./database";
+import { database, type Page } from "./database";
 import { useSyncStatus, type SyncStatus } from "./syncStatus";
+import {
+  downloadBackup,
+  readBackupFile,
+  uploadBackupToDrive,
+  listDriveBackups,
+  downloadDriveBackup,
+  type DriveBackupSummary,
+} from "./backup";
 import type { DXCUserInteraction } from "dexie-cloud-addon";
 interface SettingsDialogProps {
   profile: Profile;
@@ -66,6 +74,88 @@ export function SettingsDialog({
   const [interaction, setInteraction] = useState<DXCUserInteraction | null>(null);
   const [otp, setOtp] = useState("");
   const sync = useSyncStatus();
+
+  // --- Local backup + manual Google Drive sync state ---
+  const [driveToken, setDriveToken] = useState("");
+  const [backupBusy, setBackupBusy] = useState<null | "download" | "upload" | "restore" | "list">(null);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [driveBackups, setDriveBackups] = useState<DriveBackupSummary[] | null>(null);
+  const restoreFileRef = useRef<HTMLInputElement | null>(null);
+
+  async function runBackupAction(kind: "download" | "upload" | "restore" | "list", action: () => Promise<void>) {
+    setBackupBusy(kind);
+    setBackupError(null);
+    setBackupMessage(null);
+    try {
+      await action();
+    } catch (error) {
+      setBackupError(error instanceof Error ? error.message : "Backup action failed. Try again.");
+    } finally {
+      setBackupBusy(null);
+    }
+  }
+
+  async function handleBackupDownload() {
+    await runBackupAction("download", async () => {
+      const pages = await database.pages.toArray();
+      if (!pages.length) {
+        setBackupError("Nothing to back up yet — create a page first.");
+        return;
+      }
+      await downloadBackup(pages);
+      setBackupMessage(`Saved ${pages.length} ${pages.length === 1 ? "page" : "pages"} to your device.`);
+    });
+  }
+
+  async function handleDriveUpload() {
+    const token = driveToken.trim();
+    if (!token) return;
+    await runBackupAction("upload", async () => {
+      const pages = await database.pages.toArray();
+      if (!pages.length) {
+        setBackupError("Nothing to back up yet — create a page first.");
+        return;
+      }
+      const name = await uploadBackupToDrive(pages, token);
+      setBackupMessage(`Uploaded “${name}” to Google Drive → Archeon backups.`);
+      setDriveBackups(null); // force a re-list next time
+    });
+  }
+
+  async function handleDriveList() {
+    const token = driveToken.trim();
+    if (!token) return;
+    await runBackupAction("list", async () => {
+      const backups = await listDriveBackups(token);
+      setDriveBackups(backups);
+      if (!backups.length) setBackupMessage("No Archeon backups in Drive yet.");
+    });
+  }
+
+  async function handleDriveRestore(fileId: string, name: string) {
+    const token = driveToken.trim();
+    if (!token || !fileId) return;
+    await runBackupAction("restore", async () => {
+      const backup = await downloadDriveBackup(token, fileId);
+      await applyBackup(backup.pages, `Restored ${backup.pages.length} ${backup.pages.length === 1 ? "page" : "pages"} from “${name}”.`);
+    });
+  }
+
+  async function handleRestoreFile(file: File) {
+    await runBackupAction("restore", async () => {
+      const backup = await readBackupFile(file);
+      await applyBackup(backup.pages, `Restored ${backup.pages.length} ${backup.pages.length === 1 ? "page" : "pages"} from your backup file.`);
+    });
+  }
+
+  async function applyBackup(pages: Page[], message: string) {
+    await database.transaction("rw", database.pages, async () => {
+      await database.pages.clear();
+      await database.pages.bulkPut(pages);
+    });
+    setBackupMessage(message + " Existing pages were replaced.");
+  }
 
   async function handleSyncSignIn(event: React.FormEvent) {
     event.preventDefault();
@@ -300,6 +390,96 @@ export function SettingsDialog({
               Archeon works fully offline — sync is opt-in, like Obsidian. Sign in only if you want your
               pages on your other devices.
             </p>
+          </section>
+
+          <section className="settings-section" aria-label="Backup">
+            <h3 className="settings-section-title"><HardDriveDownload size={13} aria-hidden="true" /> Backup</h3>
+            <div className="settings-backup-actions">
+              <button
+                type="button"
+                className="settings-backup-button"
+                onClick={handleBackupDownload}
+                disabled={backupBusy !== null}
+              >
+                <HardDriveDownload size={13} aria-hidden="true" />
+                {backupBusy === "download" ? "Saving…" : "Save backup file"}
+              </button>
+              <button
+                type="button"
+                className="settings-backup-button"
+                onClick={() => restoreFileRef.current?.click()}
+                disabled={backupBusy !== null}
+              >
+                <FolderDown size={13} aria-hidden="true" />
+                {backupBusy === "restore" ? "Restoring…" : "Restore from file"}
+              </button>
+              <input
+                ref={restoreFileRef}
+                type="file"
+                accept="application/json,.json"
+                className="settings-backup-file-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = ""; // allow re-selecting the same file
+                  if (file) void handleRestoreFile(file);
+                }}
+              />
+            </div>
+            {backupMessage && <p className="settings-sync-alert settings-sync-alert-info">{backupMessage}</p>}
+            {backupError && <p className="settings-sync-alert settings-sync-alert-error">{backupError}</p>}
+
+            <div className="settings-backup-drive">
+              <span className="settings-field-label">Google Drive — manual sync</span>
+              <div className="settings-backup-drive-row">
+                <input
+                  type="password"
+                  value={driveToken}
+                  placeholder="Paste a Google access token"
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setDriveToken(event.target.value);
+                    setDriveBackups(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleDriveUpload}
+                  disabled={backupBusy !== null || !driveToken.trim()}
+                >
+                  <FolderUp size={13} aria-hidden="true" />
+                  {backupBusy === "upload" ? "Uploading…" : "Sync now"}
+                </button>
+                <button
+                  type="button"
+                  className="settings-backup-link"
+                  onClick={handleDriveList}
+                  disabled={backupBusy !== null || !driveToken.trim()}
+                >
+                  {backupBusy === "list" ? "Loading…" : "Browse Drive backups"}
+                </button>
+              </div>
+              {driveBackups && driveBackups.length > 0 && (
+                <ul className="settings-backup-list">
+                  {driveBackups.map((item) => (
+                    <li key={item.id}>
+                      <span className="settings-backup-name">{item.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleDriveRestore(item.id, item.name)}
+                        disabled={backupBusy !== null}
+                      >
+                        {backupBusy === "restore" ? "Restoring…" : "Restore"}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="settings-hint settings-sync-note">
+                Get a token at developers.google.com/oauthplayground (scope: Drive). Manual only — Archeon
+                never stores it.
+              </p>
+            </div>
           </section>
 
           <section className="settings-section" aria-label="Appearance">

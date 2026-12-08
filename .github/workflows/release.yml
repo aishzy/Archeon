@@ -30,7 +30,7 @@ jobs:
             args: --bundles deb rpm appimage
           - platform: windows-latest
             target: ""
-            args: --bundles nsis
+            args: --bundles nsis msi
 
     runs-on: ${{ matrix.platform }}
     steps:

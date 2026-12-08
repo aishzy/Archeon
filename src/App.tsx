@@ -14,10 +14,14 @@ import {
   FileText,
   GitFork,
   Home,
+  Highlighter,
+  Image as ImageIcon,
   Link2,
   List,
   ListOrdered,
+  ListTree,
   LoaderCircle,
+  Underline as UnderlineIcon,
   LogOut,
   FileDown,
   FileUp,
@@ -45,6 +49,14 @@ import StarterKit from "@tiptap/starter-kit";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
+import Highlight from "@tiptap/extension-highlight";
+import { TextStyle } from "@tiptap/extension-text-style";
+import { Color } from "@tiptap/extension-color";
+import Image from "@tiptap/extension-image";
+import { Details, DetailsContent } from "@tiptap/extension-details";
+import { ToggleHeadingSummary, ImageBlockExt, setToggleHeading, BlockInputRules } from "./ToggleImageBlocks";
+import { TableOfContents } from "./TableOfContents";
+import { TableControls } from "./TableControls";
 import { database, getPlainText, type Page } from "./database";
 import KnowledgeGraph from "./KnowledgeGraph";
 import { PageDate } from "./PageDate";
@@ -317,6 +329,16 @@ function App({
         heading: { levels: [1, 2, 3] },
         link: false,
       }),
+      Highlight.configure({ multicolor: true }),
+      TextStyle,
+      Color,
+      Image.configure({ allowBase64: true }),
+      Details,
+      DetailsContent,
+      ToggleHeadingSummary,
+      ImageBlockExt,
+      BlockInputRules,
+      TableOfContents,
       TaskList,
       TaskItem.configure({ nested: false }),
       Table.configure({ resizable: true }),
@@ -1357,6 +1379,12 @@ function App({
       case "ordered": chain.toggleOrderedList().run(); break;
       case "checklist": chain.toggleTaskList().run(); break;
       case "quote": chain.toggleBlockquote().run(); break;
+      case "toggle": chain.setDetails().run(); break;
+      case "toggleHeading1": setToggleHeading(editor, 1); break;
+      case "toggleHeading2": setToggleHeading(editor, 2); break;
+      case "toggleHeading3": setToggleHeading(editor, 3); break;
+      case "image": chain.insertImageBlock().run(); break;
+      case "toc": chain.insertTableOfContents().run(); break;
       case "callout": chain.setCallout().selectParentNode().run(); break;
       case "code": chain.toggleCodeBlock().run(); break;
       case "divider": chain.setHorizontalRule().run(); break;
@@ -1364,6 +1392,8 @@ function App({
       case "date": chain.insertContent({ type: "pageDate", attrs: { date: localDateValue() } }).run(); break;
       case "link": setLinkMenuOpen(true); break;
       case "duplicate": duplicateCurrentBlock(editor.view); break;
+      case "underline": chain.toggleUnderline().run(); break;
+      case "highlight": chain.toggleHighlight({ color: "#fff3ad" }).run(); break;
     }
     setSlashMenuOpen(false);
     setSlashQuery("");
@@ -2431,6 +2461,8 @@ function App({
                   >H2</button>
                   <button type="button" className={`toolbar-button heading-toolbar ${editor?.isActive("heading", { level: 3 }) ? "toolbar-button-active" : ""}`} onClick={() => insertBlock("heading3")} aria-label="Smallest heading" title="Heading 3">H3</button>
                   <span className="toolbar-divider" />
+                  <button type="button" className={`toolbar-button ${editor?.isActive("underline") ? "toolbar-button-active" : ""}`} onClick={() => editor?.chain().focus().toggleUnderline().run()} aria-label="Underline" title="Underline"><UnderlineIcon size={14} /></button>
+                  <button type="button" className={`toolbar-button ${editor?.isActive("highlight") ? "toolbar-button-active" : ""}`} onClick={() => editor?.chain().focus().toggleHighlight().run()} aria-label="Highlight" title="Highlight"><Highlighter size={14} /></button>
                   <button
                     type="button"
                     className={`toolbar-button checklist-toolbar ${editor?.isActive("taskList") ? "toolbar-button-active" : ""}`}
@@ -2441,6 +2473,9 @@ function App({
                   <button type="button" className="toolbar-button" onClick={() => insertBlock("bullet")} aria-label="Bulleted list" title="Bulleted list"><List size={15} /></button>
                   <button type="button" className="toolbar-button" onClick={() => insertBlock("ordered")} aria-label="Numbered list" title="Numbered list"><ListOrdered size={15} /></button>
                   <button type="button" className="toolbar-button" onClick={() => insertBlock("quote")} aria-label="Quote" title="Quote"><Quote size={14} /></button>
+                  <button type="button" className={`toolbar-button ${editor?.isActive("details") ? "toolbar-button-active" : ""}`} onClick={() => insertBlock("toggle")} aria-label="Toggle list" title="Toggle list"><ChevronRight size={15} className="toolbar-toggle-icon" /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("image")} aria-label="Insert an image" title="Insert an image"><ImageIcon size={14} /></button>
+                  <button type="button" className="toolbar-button" onClick={() => insertBlock("toc")} aria-label="Insert table of contents" title="Table of contents"><ListTree size={14} /></button>
                   <button type="button" className="toolbar-button" onClick={() => insertBlock("code")} aria-label="Code block" title="Code block"><code>{`{ }`}</code></button>
                   <button type="button" className="toolbar-button" onClick={() => insertBlock("divider")} aria-label="Divider" title="Divider"><Minus size={15} /></button>
                   <button type="button" className="toolbar-button" onClick={() => insertBlock("table")} aria-label="Insert table" title="Insert table"><Table2 size={14} /></button>
@@ -2512,6 +2547,7 @@ function App({
                 ) : (
                   <div className="editor-placeholder">Loading editor…</div>
                 )}
+                <TableControls editor={editor} />
                 {linkPicker && (
                   <PageLinkPicker
                     query={linkPicker.query}

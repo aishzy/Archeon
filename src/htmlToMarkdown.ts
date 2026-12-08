@@ -36,7 +36,7 @@ function hasOnlyInlineContent(node: Element): boolean {
   return Array.from(node.children).every((child) => INLINE_TAGS.has(child.tagName));
 }
 
-const INLINE_TAGS = new Set(["STRONG", "B", "EM", "I", "S", "DEL", "CODE", "A", "TIME", "SMALL", "SPAN", "BR"]);
+const INLINE_TAGS = new Set(["STRONG", "B", "EM", "I", "S", "DEL", "CODE", "A", "TIME", "SMALL", "SPAN", "BR", "U", "MARK"]);
 
 function inlineMarkdown(node: Node, context: BlockContext): string {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -55,6 +55,10 @@ function inlineMarkdown(node: Node, context: BlockContext): string {
     case "S":
     case "DEL":
       return `~~${children()}~~`;
+    case "U":
+      return `++${children()}++`;
+    case "MARK":
+      return `==${children()}==`;
     case "CODE":
       return `\`${element.textContent ?? ""}\``;
     case "TIME": {
@@ -122,6 +126,46 @@ function codeBlockMarkdown(pre: Element): string[] {
   return ["```" + language, body, "```"];
 }
 
+/**
+ * Toggle/details blocks serialize as a fenced raw-HTML region because
+ * standard Markdown has no collapsible-block equivalent. The importer
+ * recognizes the same structure and restores the block.
+ */
+function escapeHtmlText(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function detailsMarkdown(details: Element, context: BlockContext): string[] {
+  const summary = details.querySelector("summary");
+  const summaryText = summary ? (summary.textContent ?? "").trim() : "";
+  const content = details.querySelector('[data-type="detailsContent"], details > div');
+  const innerBlocks: string[] = [];
+  const source = content ?? details;
+  for (const child of Array.from(source.children)) {
+    if (child.tagName === "SUMMARY") continue;
+    const lines = blockMarkdown(child, context);
+    if (lines.length > 0) innerBlocks.push(lines.join("\n"));
+  }
+  const level = summary?.getAttribute("data-level") ?? "";
+  const levelAttr = level ? ` data-level="${escapeHtmlText(level)}"` : "";
+  const lines = ["<!-- archeon:toggle -->"];
+  lines.push(`<details${levelAttr}>`);
+  lines.push(`<summary${levelAttr}>${escapeHtmlText(summaryText)}</summary>`);
+  // Blank lines keep inner paragraph blocks separate on reimport.
+  if (innerBlocks.length > 0) lines.push("", innerBlocks.join("\n\n"), "");
+  lines.push("</details>");
+  lines.push("<!-- /archeon:toggle -->");
+  return lines;
+}
+
+/** Image blocks keep src/alt/width as a raw HTML img (data URLs included). */
+function imageBlockMarkdown(img: Element): string[] {
+  const src = img.getAttribute("src") ?? "";
+  const alt = img.getAttribute("alt") ?? "";
+  const width = img.getAttribute("width") ?? "100";
+  return [`<img src="${escapeHtmlText(src)}" alt="${escapeHtmlText(alt)}" width="${escapeHtmlText(width)}" data-block-image="true">`];
+}
+
 function calloutMarkdown(callout: Element, context: BlockContext): string[] {
   const variant = callout.getAttribute("data-variant") ?? "info";
   const lines = ["> [!" + variant + "]"];
@@ -164,13 +208,19 @@ function blockMarkdown(node: Element, context: BlockContext): string[] {
       return tableMarkdown(node, context);
     case "HR":
       return ["---"];
+    case "IMG":
+      return imageBlockMarkdown(node);
     case "TIME": {
       const date = inlineMarkdown(node, context).trim();
       return [date];
     }
     case "DIV":
       if (node.getAttribute("data-callout") === "true") return calloutMarkdown(node, context);
+      if (node.getAttribute("data-type") === "details") return detailsMarkdown(node, context);
+      if (node.getAttribute("data-toc") === "true") return ["<!-- archeon:table-of-contents -->"];
       break;
+    case "DETAILS":
+      return detailsMarkdown(node, context);
   }
   // Unsupported block: keep it verbatim inside an HTML comment so nothing
   // is silently discarded on export.

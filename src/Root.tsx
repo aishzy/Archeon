@@ -7,6 +7,7 @@ import LandingPage from "./LandingPage";
 import { clearDemoDatabase } from "./demoWorkspace";
 import { getSignedInAccount } from "./localAuth";
 import { loadThemeMode, saveThemeMode, type ThemeMode } from "./themeMode";
+import { initSyncObserver } from "./syncStatus";
 import {
   clearWorkspaceState,
   loadWorkspaceState,
@@ -56,6 +57,9 @@ function Root() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Track Dexie Cloud sync state once for the whole app (Settings → Sync).
+  useEffect(() => initSyncObserver(), []);
 
   const changeThemeMode = useCallback((mode: ThemeMode) => {
     setThemeMode(mode);

@@ -6,3 +6,5 @@ dist/
 src-tauri/target/
 src-tauri/gen/schemas/
 release-artifacts/
+dexie-cloud.key
+dexie-cloud.json

@@ -249,6 +249,11 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onResume, on
                 {onResume ? "Open your workspace" : "Get Started"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
+              {onResume ? (
+                <button type="button" className="landing-outline-button landing-cta-large" onClick={onGetStarted}>
+                  Start a new workspace
+                </button>
+              ) : null}
               <button type="button" className="landing-outline-button landing-cta-large" onClick={onEnter}>
                 <Sparkles size={16} aria-hidden="true" />
                 Explore Archeon — live demo
@@ -599,6 +604,11 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onResume, on
                 {onResume ? "Open your workspace" : "Start your workspace"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
+              {onResume ? (
+                <button type="button" className="landing-outline-button landing-cta-large landing-cta-row-btn" onClick={onGetStarted}>
+                  Start a new workspace
+                </button>
+              ) : null}
               <button type="button" className="landing-outline-button landing-cta-large landing-cta-row-btn" onClick={onEnter}>
                 <Sparkles size={16} aria-hidden="true" />
                 Try the live demo

@@ -108,9 +108,9 @@ offline.
 
 Installers are published on
 [GitHub Releases](https://github.com/aishzy/Archeon/releases):
-`Archeon_0.1.0_amd64.deb`, `Archeon-0.1.0-1.x86_64.rpm`,
-`Archeon_0.1.0_amd64.AppImage` (Linux), an NSIS `.exe` / `.msi` (Windows),
-and a `.dmg` (macOS, Apple Silicon + Intel).
+`Archeon_0.2.0_amd64.deb`, `Archeon-0.2.0-1.x86_64.rpm`,
+`Archeon_0.2.0_amd64.AppImage` (Linux), an NSIS `.exe` (Windows),
+and `.dmg` (macOS, Apple Silicon + Intel).
 
 Build them yourself on the platform you are on:
 
@@ -132,7 +132,7 @@ It builds Linux, Windows, and macOS (Apple Silicon + Intel) installers and
 attaches them to a GitHub release. Two ways to trigger it:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0   # tag push
+git tag v0.2.0 && git push origin v0.2.0   # tag push
 # or: Actions tab → Release → Run workflow (manual)
 ```
 

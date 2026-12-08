@@ -28,11 +28,14 @@ function Root() {
     // Drop the legacy fake-account keys; the only real account is the
     // Dexie Cloud login (settings → Sync / the auth page).
     clearLegacyAccount();
-    // An already-initialized workspace resumes into the app; a lingering
-    // demo flag or nothing at all starts at the landing page.
-    const workspace = loadWorkspaceState();
-    if (workspace && workspace.mode !== "demo") return "app";
+    // Always open on the landing page; returning users resume from there.
     return "landing";
+  });
+  // A previously-created workspace on this device lets the landing page
+  // offer "Open your workspace" instead of a fresh setup.
+  const [hasWorkspace, setHasWorkspace] = useState(() => {
+    const workspace = loadWorkspaceState();
+    return !!workspace && workspace.mode !== "demo";
   });
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
   const [user, setUser] = useState<string | null>(null);
@@ -93,6 +96,12 @@ function Root() {
     setView("onboard");
   }, []);
 
+  /** Returning user: re-open the existing workspace on this device. */
+  const resumeWorkspace = useCallback(() => {
+    setWorkspaceMode(loadWorkspaceState()?.mode ?? "fresh");
+    setView("app");
+  }, []);
+
   const completeOnboarding = useCallback(async (mode: "fresh" | "sample") => {
     // Reset the database BEFORE entering the app, so the workspace loads
     // exactly what was chosen — never a leftover from an earlier session.
@@ -103,6 +112,7 @@ function Root() {
     }
     saveWorkspaceState({ mode, startedAt: Date.now() });
     setWorkspaceMode(mode);
+    setHasWorkspace(true);
     setView("app");
   }, []);
 
@@ -113,6 +123,7 @@ function Root() {
         onToggleTheme={() => changeThemeMode(theme === "light" ? "dark" : "light")}
         onEnter={exploreDemo}
         onGetStarted={startGetStarted}
+        onResume={hasWorkspace ? resumeWorkspace : undefined}
         onSignUp={() => {
           setAuthMode("signup");
           setView("auth");
@@ -138,6 +149,7 @@ function Root() {
           // the cloud user is the real account; go straight into the app.
           saveWorkspaceState({ mode: "fresh", startedAt: Date.now() });
           setWorkspaceMode("fresh");
+          setHasWorkspace(true);
           setView("app");
         }}
       />
@@ -163,8 +175,13 @@ function Root() {
       workspaceMode={workspaceMode}
       onWorkspaceModeChange={(mode) => {
         setWorkspaceMode(mode);
-        if (mode === null) clearWorkspaceState();
-        else saveWorkspaceState({ mode, startedAt: Date.now() });
+        if (mode === null) {
+          clearWorkspaceState();
+          setHasWorkspace(false);
+        } else {
+          saveWorkspaceState({ mode, startedAt: Date.now() });
+          setHasWorkspace(true);
+        }
       }}
       onExitDemo={exitDemo}
       onSignOut={() => {

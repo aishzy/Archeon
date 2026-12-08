@@ -29,6 +29,8 @@ interface LandingPageProps {
   onEnter: () => void;
   /** "Get Started" — set up a real workspace (fresh or with sample pages). */
   onGetStarted: () => void;
+  /** Returning user: re-open the workspace that already exists on this device. */
+  onResume?: () => void;
   onSignUp: () => void;
   onSignIn: () => void;
 }
@@ -180,7 +182,7 @@ const downloadTargets: Record<Platform, DownloadTarget[]> = {
   ],
 };
 
-function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, onSignIn }: LandingPageProps) {
+function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onResume, onSignUp, onSignIn }: LandingPageProps) {
   const year = useMemo(() => new Date().getFullYear(), []);
   const [platform] = useState<Platform>(() => detectPlatform());
   const [selectedPlatform, setSelectedPlatform] = useState<Platform>(() => detectPlatform());
@@ -219,8 +221,8 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
           <button type="button" className="landing-ghost-button" onClick={onSignIn}>
             Sign in
           </button>
-          <button type="button" className="landing-primary-button" onClick={onGetStarted}>
-            Get Started
+          <button type="button" className="landing-primary-button" onClick={onResume ?? onGetStarted}>
+            {onResume ? "Open your workspace" : "Get Started"}
           </button>
         </div>
       </header>
@@ -243,8 +245,8 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
               learning, and projects into one connected workspace.
             </p>
             <div className="landing-hero-cta">
-              <button type="button" className="landing-primary-button landing-cta-large" onClick={onGetStarted}>
-                Get Started
+              <button type="button" className="landing-primary-button landing-cta-large" onClick={onResume ?? onGetStarted}>
+                {onResume ? "Open your workspace" : "Get Started"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
               <button type="button" className="landing-outline-button landing-cta-large" onClick={onEnter}>
@@ -593,8 +595,8 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
             <h2>Your next idea starts here.</h2>
             <p>Build your knowledge. Connect your thinking. Discover what you can create.</p>
             <div className="landing-final-cta-row">
-              <button type="button" className="landing-primary-button landing-cta-large landing-cta-row-btn" onClick={onGetStarted}>
-                Start your workspace
+              <button type="button" className="landing-primary-button landing-cta-large landing-cta-row-btn" onClick={onResume ?? onGetStarted}>
+                {onResume ? "Open your workspace" : "Start your workspace"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
               <button type="button" className="landing-outline-button landing-cta-large landing-cta-row-btn" onClick={onEnter}>

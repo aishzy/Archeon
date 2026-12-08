@@ -3822,6 +3822,109 @@ button.home-card:hover .card-decoration { color: var(--accent); transform: trans
 .settings-sync-signout:hover { color: var(--text-primary); border-color: var(--accent-border); }
 .settings-sync-error { margin: 0; font-size: 11px; line-height: 1.5; color: #e5484d; }
 .settings-sync-note { margin-top: 2px; }
+
+/* --- Backup section (local file + manual Google Drive) --- */
+.settings-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-backup-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--surface-muted, transparent);
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.settings-backup-button:hover:not(:disabled) {
+  border-color: var(--accent, #3b82f6);
+}
+.settings-backup-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.settings-backup-file-input {
+  display: none;
+}
+.settings-backup-drive {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.3));
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-backup-drive-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.settings-backup-drive-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.settings-backup-drive-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.settings-backup-drive-row button:hover:not(:disabled) {
+  border-color: var(--accent, #3b82f6);
+}
+.settings-backup-drive-row button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.settings-backup-link {
+  border: none !important;
+  text-decoration: underline;
+  color: var(--text-secondary, #888);
+  padding: 7px 4px !important;
+}
+.settings-backup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.settings-backup-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.settings-backup-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-backup-list li button {
+  flex-shrink: 0;
+  font-size: 11px;
+}
 .settings-sync-account {
   display: flex;
   align-items: center;

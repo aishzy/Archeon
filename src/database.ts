@@ -11,7 +11,7 @@ import type { PageWidth, Typography } from "./workspacePreferences";
  * (it looks like https://xxxxxxxx.dexie.org). Sync only activates
  * after the user signs in from Settings → Sync.
  */
-const CLOUD_DATABASE_URL = "https://zavh4y0ie.dexie.cloud";
+const CLOUD_DATABASE_URL = "https://zts3lwgsj.dexie.cloud";
 
 export interface Page {
   id: string;

@@ -8,6 +8,7 @@ offline-ready app. Built for the **YTL AI Labs / ILMUcode Hackathon
 - **Live URL:** <https://archeon-weave.vercel.app> *(judges: use this)*
 - **GitHub repo:** <https://github.com/aishzy/Archeon> (public, full commit
   history — all substantive code written during build week, 1–8 Dec)
+- **Feedback:** https://docs.google.com/document/d/14Npqv6wkcy3Zsp5tJ6te03tKLWZywvwVR7kz9U4Qv1g/edit?usp=sharing
 - **Desktop installers:** [GitHub Releases](https://github.com/aishzy/Archeon/releases)
   (Windows `.exe`, macOS `.dmg`, Linux `.deb` / `.rpm` / `.AppImage`)
 

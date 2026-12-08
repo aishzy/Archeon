@@ -1,9 +1,7 @@
-import { getAccount, getSessionEmail } from "./localAuth";
-
 /**
  * Local profile & personalization. Works identically whether or not the user
- * has an account — an account only matters for future cross-device sync, so
- * profile fields are stored on this device in localStorage.
+ * is signed in to sync — profile fields are personalization stored on this
+ * device in localStorage.
  */
 
 export interface Profile {
@@ -51,15 +49,15 @@ function sanitizeName(value: unknown): string {
 export function loadProfile(): Profile {
   try {
     const stored = window.localStorage.getItem(PROFILE_KEY);
-    if (!stored) return { ...DEFAULT_PROFILE, displayName: accountFirstName() };
+    if (!stored) return { ...DEFAULT_PROFILE };
     const parsed = JSON.parse(stored) as Partial<Profile>;
     return {
-      displayName: sanitizeName(parsed.displayName) || accountFirstName(),
+      displayName: sanitizeName(parsed.displayName),
       accent: isAccent(parsed.accent) ? parsed.accent : DEFAULT_PROFILE.accent,
       showTips: typeof parsed.showTips === "boolean" ? parsed.showTips : DEFAULT_PROFILE.showTips,
     };
   } catch {
-    return { ...DEFAULT_PROFILE, displayName: accountFirstName() };
+    return { ...DEFAULT_PROFILE };
   }
 }
 
@@ -69,16 +67,6 @@ export function saveProfile(profile: Profile) {
   } catch {
     // Storage may be unavailable; the profile simply won't persist.
   }
-}
-
-/** Name stored with a local account, if any, used until the user picks one. */
-function accountFirstName(): string {
-  const account = getAccount();
-  const signedIn = account && getSessionEmail();
-  if (signedIn && account?.name) {
-    return account.name.split(" ")[0] ?? "";
-  }
-  return "";
 }
 
 function isAccent(value: unknown): value is ProfileAccent {

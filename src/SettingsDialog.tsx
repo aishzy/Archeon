@@ -259,7 +259,7 @@ export function SettingsDialog({
             </div>
             {account && (
               <p className="settings-hint">
-                Signed in as <strong>{account}</strong> — sync is optional; your notes stay local either way.
+                Signed in as <strong>{account}</strong> — your account lives in the cloud; your notes stay local either way.
               </p>
             )}
             {!account && (

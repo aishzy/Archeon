@@ -5,9 +5,10 @@ import AuthPage, { type AuthMode } from "./AuthPage";
 import Bands from "./BackgroundArt";
 import LandingPage from "./LandingPage";
 import { clearDemoDatabase } from "./demoWorkspace";
-import { getSignedInAccount } from "./localAuth";
+import { clearLegacyAccount } from "./localAuth";
+import { database } from "./database";
 import { loadThemeMode, saveThemeMode, type ThemeMode } from "./themeMode";
-import { initSyncObserver } from "./syncStatus";
+import { initSyncObserver, useSyncStatus } from "./syncStatus";
 import {
   clearWorkspaceState,
   loadWorkspaceState,
@@ -24,18 +25,25 @@ function systemTheme(): "light" | "dark" {
 
 function Root() {
   const [view, setView] = useState<View>(() => {
-    // A signed-in account or an already-initialized workspace resumes into
-    // the app; a lingering demo flag or nothing at all starts at the landing.
-    if (getSignedInAccount()) return "app";
+    // Drop the legacy fake-account keys; the only real account is the
+    // Dexie Cloud login (settings → Sync / the auth page).
+    clearLegacyAccount();
+    // An already-initialized workspace resumes into the app; a lingering
+    // demo flag or nothing at all starts at the landing page.
     const workspace = loadWorkspaceState();
     if (workspace && workspace.mode !== "demo") return "app";
     return "landing";
   });
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
-  const [user, setUser] = useState<string | null>(() => getSignedInAccount()?.name ?? null);
+  const [user, setUser] = useState<string | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode | null>(
     () => loadWorkspaceState()?.mode ?? null,
   );
+  // The real account is the Dexie Cloud login; mirror its email for App.
+  const sync = useSyncStatus();
+  useEffect(() => {
+    setUser((current) => (sync.signedIn ? (sync.email ?? current) : current));
+  }, [sync.signedIn, sync.email]);
 
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadThemeMode());
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -125,10 +133,12 @@ function Root() {
         onToggleTheme={() => changeThemeMode(theme === "light" ? "dark" : "light")}
         onBack={() => setView("landing")}
         onSwitchMode={setAuthMode}
-        onDone={(name) => {
-          // After auth, still let the user pick fresh vs sample pages.
-          if (name !== undefined) setUser(name);
-          setView("onboard");
+        onDone={() => {
+          // Signed in (and initial sync fetched any existing pages):
+          // the cloud user is the real account; go straight into the app.
+          saveWorkspaceState({ mode: "fresh", startedAt: Date.now() });
+          setWorkspaceMode("fresh");
+          setView("app");
         }}
       />
     );
@@ -159,6 +169,8 @@ function Root() {
       onExitDemo={exitDemo}
       onSignOut={() => {
         setUser(null);
+        // Sign out of the cloud account too, so sync stops on this device.
+        void database.cloud.logout().catch(() => {});
         setView("landing");
       }}
     />

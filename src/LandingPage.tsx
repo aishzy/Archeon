@@ -106,7 +106,7 @@ const localFirstPoints = [
   {
     icon: Link2,
     title: "Sync only if you want it",
-    body: "Sign up or sign in is entirely optional — use it only when you want your workspace on other devices. Otherwise, skip it forever.",
+    body: "Sign in is entirely optional — just an email and a login code when you want your workspace on your other devices. No passwords, no forms.",
   },
 ];
 
@@ -287,8 +287,8 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
             <div className="landing-local-strip-note">
               <CloudOff size={13} aria-hidden="true" />
               <span>
-                Sign up or sign in <em>only</em> when you want to sync your workspace across
-                devices — everything else works locally, forever.
+                Sign in <em>only</em> when you want to sync your workspace across devices —
+                everything else works locally, forever.
               </span>
               <button type="button" className="landing-inline-link" onClick={onSignUp}>
                 Enable sync

@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from "react";
-import { ArrowLeft, Check, Eye, EyeOff, LoaderCircle, Lock, Mail, Moon, ShieldCheck, Sun, User } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, LoaderCircle, Mail, Moon, ShieldCheck, Sun } from "lucide-react";
+import type { DXCUserInteraction } from "dexie-cloud-addon";
 import Bands from "./BackgroundArt";
-import { createAccount, getAccount, isEmailFormat, signIn } from "./localAuth";
+import { database } from "./database";
+import { isEmailFormat } from "./localAuth";
 
 export type AuthMode = "signin" | "signup";
 
@@ -11,88 +13,107 @@ interface AuthPageProps {
   onToggleTheme: () => void;
   onBack: () => void;
   onSwitchMode: (mode: AuthMode) => void;
-  onDone: (name: string) => void;
+  /** Called once the user is signed in and their synced pages have arrived. */
+  onDone: () => void;
 }
 
-const passwordStrength = (password: string): { label: string; level: number } => {
-  let score = 0;
-  if (password.length >= 8) score += 1;
-  if (/[A-Z]/.test(password) || /[^A-Za-z0-9]/.test(password)) score += 1;
-  if (password.length >= 12 && /\d/.test(password)) score += 1;
-  if (score === 0) return { label: "Too short", level: 0 };
-  if (score === 1) return { label: "Weak", level: 1 };
-  if (score === 2) return { label: "Okay", level: 2 };
-  return { label: "Strong", level: 3 };
-};
-
+/**
+ * Real cross-device sign in / sign up, backed by Dexie Cloud (email + OTP —
+ * no passwords: accounts live in the cloud, so the same email works on every
+ * device). After a successful sign-in we wait for the initial sync so
+ * the workspace opens with the user's existing pages instead of onboarding.
+ */
 function AuthPage({ mode, theme, onToggleTheme, onBack, onSwitchMode, onDone }: AuthPageProps) {
   const isSignUp = mode === "signup";
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [otp, setOtp] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [interaction, setInteraction] = useState<DXCUserInteraction | null>(null);
+  const [stage, setStage] = useState<"email" | "otp" | "syncing">("email");
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
 
-  const existingAccount = isSignUp ? getAccount() : null;
-  const strength = isSignUp ? passwordStrength(password) : null;
+  // Dexie Cloud asks for follow-up input (the OTP code from the sign-in email)
+  // after login() is called; we render it ourselves (customLoginGui).
+  useEffect(() => {
+    const sub = database.cloud.userInteraction.subscribe((value) => {
+      setInteraction(value ?? null);
+      if (value && "otp" in value.fields) {
+        setStage("otp");
+        setWorking(false);
+      }
+    });
+    return () => sub.unsubscribe();
+  }, []);
+
+  // Sign-in is complete when a user login lands; then wait for the first sync
+  // so a returning user's pages are present before the workspace opens.
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    const sub = database.cloud.currentUser.subscribe((user) => {
+      if (!user?.isLoggedIn) return;
+      setStage("syncing");
+      cleanup?.();
+      const state = database.cloud.syncState.value;
+      const finish = () => doneRef.current();
+      if (state?.phase === "in-sync") {
+        finish();
+        return;
+      }
+      const syncSub = database.cloud.events.syncComplete.subscribe(finish);
+      // Don't hang forever if the network is slow — fall through after 20s.
+      const timer = window.setTimeout(finish, 20_000);
+      cleanup = () => {
+        syncSub.unsubscribe();
+        window.clearTimeout(timer);
+      };
+    });
+    return () => {
+      sub.unsubscribe();
+      cleanup?.();
+    };
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
-    setNotice(null);
 
-    const trimmedEmail = email.trim();
-    if (!isEmailFormat(trimmedEmail)) {
-      setError("Enter a valid email address.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Passwords need at least 8 characters.");
-      return;
-    }
-
-    if (isSignUp) {
-      if (!name.trim()) {
-        setError("Tell us what to call you.");
-        return;
-      }
-      if (password !== confirm) {
-        setError("Those passwords don't match.");
-        return;
-      }
-      if (existingAccount && existingAccount.email === trimmedEmail.toLowerCase()) {
-        setError("This browser already has an Archeon account. Try signing in instead.");
-        return;
-      }
-      setWorking(true);
+    if (stage === "otp" && interaction && "onSubmit" in interaction) {
+      if (!otp.trim()) return;
       try {
-        const account = await createAccount(name, email, password);
-        onDone(account.name);
-      } catch {
-        setError("We couldn't save your account on this device. Please try again.");
+        setWorking(true);
+        await interaction.onSubmit({ otp: otp.trim() });
+        // currentUser listener takes over from here.
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "That code didn't work. Try again.");
       } finally {
         setWorking(false);
       }
       return;
     }
 
+    const trimmedEmail = email.trim();
+    if (!isEmailFormat(trimmedEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
     setWorking(true);
     try {
-      const account = await signIn(email, password);
-      if (!account) {
-        setError("That email and password don't match an account on this device.");
-        setWorking(false);
-        return;
-      }
-      onDone(account.name);
-    } catch {
-      setError("Something went wrong while signing in. Please try again.");
+      // New email → the account is created on first sign-in; no separate
+      // sign-up API exists (or is needed) — an OTP email is sent either way.
+      await database.cloud.login({ email: trimmedEmail });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start sign-in. Try again.");
       setWorking(false);
     }
   };
+
+  const alerts = stage === "syncing" ? [] : (interaction?.alerts ?? []);
+  const otpLabel =
+    interaction && "otp" in interaction.fields && interaction.fields.otp.label
+      ? interaction.fields.otp.label
+      : "One-time code";
 
   return (
     <div className="auth-page">
@@ -108,7 +129,11 @@ function AuthPage({ mode, theme, onToggleTheme, onBack, onSwitchMode, onDone }: 
             <span className="landing-brand-mark auth-brand-mark" aria-hidden="true" />
             <div className="auth-card-title">
               <h1>{isSignUp ? "Create your account" : "Welcome back"}</h1>
-              <p>{isSignUp ? "Set up your local Archeon account in seconds." : "Sign in to your local workspace."}</p>
+              <p>
+                {isSignUp
+                  ? "One email is all it takes — we'll send you a login code."
+                  : "Enter your email and we'll send you a login code."}
+              </p>
             </div>
             <button
               type="button"
@@ -122,138 +147,121 @@ function AuthPage({ mode, theme, onToggleTheme, onBack, onSwitchMode, onDone }: 
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="auth-form">
-            {isSignUp && (
+            {stage === "email" && (
               <label className="auth-field">
-                <span className="auth-field-label">Name</span>
+                <span className="auth-field-label">Email</span>
                 <span className="auth-field-control">
-                  <User size={15} aria-hidden="true" />
+                  <Mail size={15} aria-hidden="true" />
                   <input
-                    type="text"
-                    name="name"
-                    autoComplete="name"
-                    placeholder="Ada Lovelace"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
                     aria-required="true"
+                    disabled={working}
+                    aria-invalid={error ? "true" : undefined}
                   />
                 </span>
               </label>
             )}
 
-            <label className="auth-field">
-              <span className="auth-field-label">Email</span>
-              <span className="auth-field-control">
-                <Mail size={15} aria-hidden="true" />
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  aria-required="true"
-                  aria-invalid={error ? "true" : undefined}
-                />
-              </span>
-            </label>
-
-            <label className="auth-field">
-              <span className="auth-field-label">Password</span>
-              <span className="auth-field-control">
-                <Lock size={15} aria-hidden="true" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name={isSignUp ? "new-password" : "current-password"}
-                  autoComplete={isSignUp ? "new-password" : "current-password"}
-                  placeholder={isSignUp ? "At least 8 characters" : "Your password"}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-required="true"
-                  aria-invalid={error ? "true" : undefined}
-                />
-                <button
-                  type="button"
-                  className="auth-reveal"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </span>
-            </label>
-
-            {isSignUp && (
-              <>
-                {strength && password.length > 0 && (
-                  <div className="auth-strength" role="status">
-                    <span className={`auth-strength-bar auth-strength-level-${strength.level}`} />
-                    <span className="auth-strength-text">{strength.label}</span>
-                  </div>
-                )}
-                <label className="auth-field">
-                  <span className="auth-field-label">Confirm password</span>
-                  <span className="auth-field-control">
-                    <Check size={15} aria-hidden="true" />
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      name="confirm-password"
-                      autoComplete="new-password"
-                      placeholder="Once more, to be sure"
-                      value={confirm}
-                      onChange={(event) => setConfirm(event.target.value)}
-                      aria-required="true"
-                      aria-invalid={error ? "true" : undefined}
-                    />
-                  </span>
-                </label>
-              </>
+            {stage === "otp" && (
+              <label className="auth-field">
+                <span className="auth-field-label">{otpLabel}</span>
+                <span className="auth-field-control">
+                  <Mail size={15} aria-hidden="true" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    name="otp"
+                    placeholder="6-digit code"
+                    value={otp}
+                    onChange={(event) => setOtp(event.target.value)}
+                    aria-required="true"
+                    autoFocus
+                    disabled={working}
+                    aria-invalid={error ? "true" : undefined}
+                  />
+                </span>
+              </label>
             )}
+
+            {stage === "syncing" && (
+              <div className="auth-syncing" role="status">
+                <LoaderCircle size={16} className="spin" aria-hidden="true" />
+                <span>Fetching your pages from the cloud…</span>
+              </div>
+            )}
+
+            {alerts.map((alert, index) => (
+              <p key={index} className={`auth-notice auth-alert-${alert.type}`}>
+                {Object.entries(alert.messageParams ?? {}).reduce(
+                  (text, [param, value]) => text.replaceAll(`{${param}}`, value),
+                  alert.message,
+                )}
+              </p>
+            ))}
 
             {error && (
               <p className="auth-error" role="alert">
                 {error}
               </p>
             )}
-            {notice && (
-              <p className="auth-notice" role="status">
-                {notice}
-              </p>
-            )}
 
-            <button type="submit" className="landing-primary-button landing-cta-large auth-submit" disabled={working}>
-              {working ? (
-                <>
-                  <LoaderCircle size={15} className="spin" aria-hidden="true" />
-                  <span>{isSignUp ? "Creating account…" : "Signing in…"}</span>
-                </>
-              ) : (
-                <span>{isSignUp ? "Create account" : "Sign in"}</span>
-              )}
-            </button>
+            {stage !== "syncing" && (
+              <button
+                type="submit"
+                className="landing-primary-button landing-cta-large auth-submit"
+                disabled={working || (stage === "otp" ? !otp.trim() : !email.trim())}
+              >
+                {working ? (
+                  <>
+                    <LoaderCircle size={15} className="spin" aria-hidden="true" />
+                    <span>{stage === "otp" ? "Verifying…" : "Sending code…"}</span>
+                  </>
+                ) : (
+                  <span>Send my code</span>
+                )}
+              </button>
+            )}
           </form>
 
-          <div className="auth-alt">
-            <p>
-              {isSignUp ? "Already have an account?" : "New to Archeon?"}{" "}
-              <button
-                type="button"
-                className="auth-alt-link"
-                onClick={() => {
-                  setError(null);
-                  setNotice(null);
-                  onSwitchMode(isSignUp ? "signin" : "signup");
-                }}
-              >
-                {isSignUp ? "Sign in" : "Create one"}
-              </button>
-            </p>
-          </div>
+          {stage === "email" && (
+            <div className="auth-alt">
+              <p>
+                {isSignUp ? "Already have an account?" : "New to Archeon?"}{" "}
+                <button
+                  type="button"
+                  className="auth-alt-link"
+                  onClick={() => {
+                    setError(null);
+                    onSwitchMode(isSignUp ? "signin" : "signup");
+                  }}
+                >
+                  {isSignUp ? "Sign in" : "Create one"}
+                </button>
+              </p>
+            </div>
+          )}
 
           <div className="auth-privacy">
             <ShieldCheck size={13} aria-hidden="true" />
             <span>
-              Archeon stores this account <strong>only on this device</strong>. No servers, no
-              verification email, no cloud sync.
+              {stage === "syncing" ? (
+                <>
+                  You're signed in — Archeon is bringing your pages to this device. Your notes
+                  still live <strong>locally</strong> and stay usable offline.
+                </>
+              ) : (
+                <>
+                  No passwords. Your account lives in the cloud, so the <strong>same email works
+                  on every device</strong> — sign in there to sync your pages. Archeon otherwise
+                  works fully offline.
+                </>
+              )}
             </span>
           </div>
         </div>

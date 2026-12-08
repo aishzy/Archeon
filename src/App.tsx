@@ -2083,7 +2083,7 @@ function App({
                 <div className="user-popover" role="menu">
                   <div className="user-popover-name">{profile.displayName || userName || "Local workspace"}</div>
                   <div className="user-popover-hint">
-                    {userName ? "Sync enabled · private on this device" : "Private on this device"}
+                    {userName ? "Sync account · private on this device" : "Private on this device"}
                   </div>
                   <button type="button" role="menuitem" className="user-popover-link" onClick={() => {
                     setUserMenuOpen(false);

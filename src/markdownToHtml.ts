@@ -69,6 +69,12 @@ function renderInline(raw: string, wikiCollector: WikiLink[], wikiTargets: Reado
     // Unresolved: keep visible, searchable, and distinct from a plain link.
     return protect(`<a href="wiki://${encodeURIComponent(title)}" title="Link target not found in this workspace" class="wiki-link-unresolved">${safeLabel}${title && title !== label ? `<small> (${safeTitle})</small>` : ""}</a>`);
   });
+  // Images must run before links so ![alt](src) is not half-converted to a
+  // link. Raw <img> tags (Archeon export keeps width/attrs) pass through.
+  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt: string, src: string) =>
+    protect(`<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}" data-block-image="true">`),
+  );
+  text = text.replace(/<img\s[^>]*>/gi, (tag: string) => protect(tag));
   text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, href: string) => {
     const safeHref = escapeAttr(href);
     // Relative links have nothing to resolve against in a local workspace, so
@@ -85,6 +91,8 @@ function renderInline(raw: string, wikiCollector: WikiLink[], wikiTargets: Reado
   text = text.replace(/\*([^*]+)\*/g, (_, value: string) => protect(`<em>${renderInline(value, [], wikiTargets)}</em>`));
   text = text.replace(/_([^_]+)_/g, (_, value: string) => protect(`<em>${renderInline(value, [], wikiTargets)}</em>`));
   text = text.replace(/~~([^~]+)~~/g, (_, value: string) => protect(`<s>${renderInline(value, [], wikiTargets)}</s>`));
+  text = text.replace(/\+\+([^+]+)\+\+/g, (_, value: string) => protect(`<u>${renderInline(value, [], wikiTargets)}</u>`));
+  text = text.replace(/==([^=]+)==/g, (_, value: string) => protect(`<mark>${renderInline(value, [], wikiTargets)}</mark>`));
   text = text.replace(/{{date:([^}]+)}}/g, (_, value: string) => {
     const date = value.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return protect(escapeText(`{{date:${value}}}`));
@@ -183,6 +191,34 @@ export function parseMarkdown(markdown: string, wikiTargets: ReadonlyMap<string,
 
     // Blank line
     if (!stripped) {
+      index += 1;
+      continue;
+    }
+
+    // Archeon table of contents marker
+    if (stripped === "<!-- archeon:table-of-contents -->") {
+      html.push('<div data-toc="true"></div>');
+      index += 1;
+      continue;
+    }
+
+    // Archeon toggle block: raw <details>…</details> between markers.
+    if (stripped === "<!-- archeon:toggle -->") {
+      index += 1;
+      const raw: string[] = [];
+      while (index < lines.length && lines[index].trim() !== "<!-- /archeon:toggle -->") {
+        raw.push(lines[index]);
+        index += 1;
+      }
+      index += 1; // closing marker
+      html.push(parseToggleBlock(raw, wikiCollector, wikiTargets));
+      continue;
+    }
+
+    // Standalone raw <img> line (Archeon image export)
+    const rawImage = /^<img\s[^>]*>$/i.exec(stripped);
+    if (rawImage) {
+      html.push(stripped);
       index += 1;
       continue;
     }
@@ -313,4 +349,29 @@ function renderCallout(variant: string, content: string, wikiCollector: WikiLink
     ? lines.map((line) => `<p>${renderInline(line, wikiCollector, wikiTargets)}</p>`).join("")
     : "<p></p>";
   return `<div data-callout="true" data-variant="${escapeAttr(variant)}">${body}</div>`;
+}
+
+/**
+ * Restores an exported toggle block. The export writes the raw
+ * <details><summary>…</summary>…</details> HTML between Archeon markers;
+ * the summary's data-level survives for toggle headings.
+ */
+function parseToggleBlock(raw: string[], wikiCollector: WikiLink[], wikiTargets: ReadonlyMap<string, string>): string {
+  const text = raw.join("\n");
+  const levelMatch = /<summary[^>]*\sdata-level="([^"]*)"/.exec(text);
+  const level = levelMatch?.[1] ?? "";
+  const summaryMatch = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(text);
+  // Summary text is raw-escaped HTML: undo the escaping, then run it through
+  // inline rendering so wiki/inline-mark syntax (if present) resolves.
+  const summaryText = summaryMatch ? summaryMatch[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/<[^>]+>/g, "").trim() : "";
+  const summaryHtml = renderInline(summaryText, wikiCollector, wikiTargets);
+  const levelAttr = level ? ` data-level="${escapeAttr(level)}"` : "";
+
+  const afterSummary = summaryMatch ? text.slice(summaryMatch.index + summaryMatch[0].length) : "";
+  const contentMatch = /<div[^>]*data-type="detailsContent"[^>]*>([\s\S]*?)<\/div>\s*(?:<\/details>|$)/.exec(afterSummary);
+  const contentRaw = contentMatch ? contentMatch[1] : afterSummary.replace(/<\/details>\s*$/, "");
+  const inner = parseMarkdown(contentRaw, wikiTargets);
+  wikiCollector.push(...inner.wikiLinks);
+
+  return `<details${levelAttr}><summary${levelAttr}>${summaryHtml}</summary><div data-type="detailsContent">${inner.html}</div></details>`;
 }

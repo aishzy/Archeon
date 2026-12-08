@@ -163,17 +163,17 @@ const releasesPage = "https://github.com/aishzy/Archeon/releases";
 
 const downloadTargets: Record<Platform, DownloadTarget[]> = {
   windows: [
-    { id: "exe", label: "Windows", format: "Installer — .exe", note: "Windows 10/11, 64-bit", href: `${releaseBase}/Archeon_0.1.0_x64-setup.exe` },
-    { id: "msi", label: "MSI", format: "Package — .msi", note: "For enterprise deployment", href: `${releaseBase}/Archeon_0.1.0_x64_en-US.msi` },
+    { id: "exe", label: "Windows", format: "Installer — .exe", note: "Windows 10/11, 64-bit", href: `${releaseBase}/Archeon_0.2.0_x64-setup.exe` },
+    { id: "msi", label: "MSI", format: "Package — .msi", note: "For enterprise deployment", href: `${releaseBase}/Archeon_0.2.0_x64_en-US.msi` },
   ],
   macos: [
-    { id: "dmg-aarch", label: "macOS", format: "Apple Silicon — .dmg", note: "M1/M2/M3/M4 Macs", href: `${releaseBase}/Archeon_0.1.0_aarch64.dmg` },
-    { id: "dmg-x64", label: "macOS", format: "Intel — .dmg", note: "Intel-based Macs", href: `${releaseBase}/Archeon_0.1.0_x64.dmg` },
+    { id: "dmg-aarch", label: "macOS", format: "Apple Silicon — .dmg", note: "M1/M2/M3/M4 Macs", href: `${releaseBase}/Archeon_0.2.0_aarch64.dmg` },
+    { id: "dmg-x64", label: "macOS", format: "Intel — .dmg", note: "Intel-based Macs", href: `${releaseBase}/Archeon_0.2.0_x64.dmg` },
   ],
   linux: [
-    { id: "appimage", label: "AppImage", format: "Portable — no install", note: "Runs on most distributions", href: `${releaseBase}/Archeon_0.1.0_amd64.AppImage` },
-    { id: "deb", label: "Debian / Ubuntu", format: "Package — .deb", note: "apt-based distributions", href: `${releaseBase}/Archeon_0.1.0_amd64.deb` },
-    { id: "rpm", label: "Fedora / RHEL", format: "Package — .rpm", note: "dnf/yum-based distributions", href: `${releaseBase}/Archeon-0.1.0-1.x86_64.rpm` },
+    { id: "appimage", label: "AppImage", format: "Portable — no install", note: "Runs on most distributions", href: `${releaseBase}/Archeon_0.2.0_amd64.AppImage` },
+    { id: "deb", label: "Debian / Ubuntu", format: "Package — .deb", note: "apt-based distributions", href: `${releaseBase}/Archeon_0.2.0_amd64.deb` },
+    { id: "rpm", label: "Fedora / RHEL", format: "Package — .rpm", note: "dnf/yum-based distributions", href: `${releaseBase}/Archeon-0.2.0-1.x86_64.rpm` },
   ],
   unknown: [
     { id: "releases", label: "All downloads", format: "Releases page", note: "Windows, macOS & Linux builds", href: releasesPage },
@@ -555,7 +555,7 @@ function LandingPage({ theme, onToggleTheme, onEnter, onGetStarted, onSignUp, on
                 ))}
               </div>
               <p className="landing-download-fine">
-                Version 0.1.0 — about 4 MB installers (AppImage ~100 MB). Data lives on your
+                Version 0.2.0 — about 4 MB installers (AppImage ~100 MB). Data lives on your
                 device, separate from any browser. Also runs in any modern browser — no
                 install needed.{" "}
                 <a href={releasesPage} target="_blank" rel="noreferrer">All releases</a>

@@ -1,6 +1,19 @@
 import Dexie, { type EntityTable } from "dexie";
+// Side-effect import: provides Dexie.Cloud, which we then apply as an addon
+// to the main database below. Sync itself only activates once
+// CLOUD_DATABASE_URL is set and the user signs in from Settings → Sync.
+import "dexie-cloud-addon";
 import type { Collection } from "./collectionTypes";
-import type { PageWidth, Typography } from "./workspacePreferences";export interface Page {
+import type { PageWidth, Typography } from "./workspacePreferences";
+
+/**
+ * Paste your database URL from the Dexie Cloud console here
+ * (it looks like https://xxxxxxxx.dexie.org). Sync only activates
+ * after the user signs in from Settings → Sync.
+ */
+const CLOUD_DATABASE_URL = "https://zavh4y0ie.dexie.cloud";
+
+export interface Page {
   id: string;
   title: string;
   content: string;
@@ -28,15 +41,24 @@ import type { PageWidth, Typography } from "./workspacePreferences";export inter
 class ArcheonDatabase extends Dexie {
   pages!: EntityTable<Page, "id">;
 
-  constructor(name = "archeon") {
-    super(name);
+  constructor(name = "archeon", withCloud = false) {
+    super(name, withCloud ? { addons: [Dexie.Cloud] } : undefined);
     this.version(1).stores({
       pages: "id, order, updatedAt",
     });
+    // Cloud sync is opt-in: the app stays fully local and offline until the
+    // user signs in via Settings → Sync. The demo database never syncs.
+    if (withCloud && CLOUD_DATABASE_URL) {
+      this.cloud.configure({
+        databaseUrl: CLOUD_DATABASE_URL,
+        requireAuth: false,
+        customLoginGui: true,
+      });
+    }
   }
 }
 
-export const database = new ArcheonDatabase();
+export const database = new ArcheonDatabase("archeon", true);
 
 /**
  * A throwaway database for the "Explore Archeon" demo. Same schema as the
